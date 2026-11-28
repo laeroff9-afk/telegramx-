@@ -25,13 +25,51 @@ function save(){ fs.mkdirSync(path.dirname(DB_PATH), { recursive:true }); fs.wri
 function makeToken(user){ return jwt.sign({ id:user.id }, SECRET || 'local-development-secret-change-me', { expiresIn:'7d' }); }
 function auth(req,res,next){ try { const token=(req.headers.authorization||'').replace(/^Bearer\s+/,''); req.user=jwt.verify(token, SECRET || 'local-development-secret-change-me'); next(); } catch { res.status(401).json({error:'Please log in again.'}); } }
 function publicUser(u){ return { id:u.id, username:u.username, email:u.email }; }
-function addMovie(title, url, addedBy='Telegram') {
-  let parsed; try { parsed = new URL(url); } catch { return false; }
-  if (!['http:','https:'].includes(parsed.protocol)) return false;
-  if (db.movies.some(m => m.url === parsed.href)) return false;
-  db.movies.push({ id:randomUUID(), title:String(title || 'Shared movie link').slice(0,120), url:parsed.href, addedBy, createdAt:Date.now() });
+
+// Fetch official YouTube oEmbed metadata without an API key.
+// Other URLs are kept as links; metadata is only added when supported.
+async function getLinkMetadata(url) {
+  try {
+    const parsed = new URL(url);
+    if (!['http:', 'https:'].includes(parsed.protocol)) return {};
+    const host = parsed.hostname.toLowerCase();
+    const isYouTube = host === 'youtube.com' || host.endsWith('.youtube.com') ||
+      host === 'youtu.be' || host === 'youtube-nocookie.com' || host.endsWith('.youtube-nocookie.com');
+    if (!isYouTube) return {};
+    const endpoint = 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(parsed.href);
+    const response = await fetch(endpoint, { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return {};
+    const data = await response.json();
+    return {
+      title: typeof data.title === 'string' ? data.title.slice(0, 180) : undefined,
+      thumbnail: typeof data.thumbnail_url === 'string' ? data.thumbnail_url : undefined,
+      sourceTitle: typeof data.author_name === 'string' ? data.author_name.slice(0, 100) : undefined
+    };
+  } catch (err) {
+    console.warn('Could not fetch link preview:', err.message);
+    return {};
+  }
+}
+
+async function addMovie(title, url, addedBy='Telegram') {
+  let parsed;
+  try { parsed = new URL(url); } catch { return null; }
+  if (!['http:','https:'].includes(parsed.protocol)) return null;
+  const normalizedUrl = parsed.href;
+  if (db.movies.some(m => m.url === normalizedUrl)) return null;
+  const metadata = await getLinkMetadata(normalizedUrl);
+  const movie = {
+    id: randomUUID(),
+    title: metadata.title || String(title || 'Shared movie link').slice(0,180),
+    url: normalizedUrl,
+    addedBy,
+    createdAt: Date.now(),
+    ...(metadata.thumbnail ? { thumbnail: metadata.thumbnail } : {}),
+    ...(metadata.sourceTitle ? { sourceTitle: metadata.sourceTitle } : {})
+  };
+  db.movies.push(movie);
   save();
-  return true;
+  return movie;
 }
 
 app.post('/api/register', async (req,res)=>{
@@ -58,9 +96,12 @@ app.post('/api/messages',auth,(req,res)=>{
   db.messages.push(message);save();io.to(to).emit('message',message);res.json({message});
 });
 app.get('/api/movies',auth,(req,res)=>res.json({movies:db.movies.slice().reverse()}));
-app.post('/api/movies',auth,(req,res)=>{
-  const {title,url}=req.body||{}; if(!title?.trim() || !addMovie(title,url,db.users.find(x=>x.id===req.user.id)?.username || 'User')) return res.status(400).json({error:'Enter a title and a valid, new HTTP or HTTPS link.'});
-  res.json({movie:db.movies.at(-1)});
+app.post('/api/movies',auth,async (req,res)=>{
+  const {title,url}=req.body||{};
+  if(!url) return res.status(400).json({error:'Enter a valid HTTP or HTTPS link.'});
+  const movie = await addMovie(title || 'Shared movie link', url, db.users.find(x=>x.id===req.user.id)?.username || 'User');
+  if(!movie) return res.status(400).json({error:'Enter a valid, new HTTP or HTTPS link.'});
+  res.json({movie});
 });
 app.get('/api/telegram/status',auth,(req,res)=>res.json({configured:Boolean(TELEGRAM_BOT_TOKEN),message:TELEGRAM_BOT_TOKEN?'Telegram bot collector is configured.':'Add TELEGRAM_BOT_TOKEN in your hosting environment.'}));
 
@@ -82,8 +123,9 @@ async function telegramPoll() {
         const urls = body.match(/https?:\/\/[^\s<>]+/gi) || [];
         for (const raw of urls) {
           const url = raw.replace(/[),.!?]+$/, '');
-          const title = body.replace(raw, '').trim().slice(0,120) || 'Shared movie link';
-          if (addMovie(title, url, msg.chat?.title || msg.chat?.username || 'Telegram')) console.log('Saved Telegram link from', msg.chat?.title || msg.chat?.id);
+          const title = body.replace(raw, '').trim().slice(0,180) || 'Shared movie link';
+          const movie = await addMovie(title, url, msg.chat?.title || msg.chat?.username || 'Telegram');
+          if (movie) console.log('Saved Telegram link:', movie.title, 'from', msg.chat?.title || msg.chat?.id);
         }
       }
     } catch (err) {
