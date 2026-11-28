@@ -42,6 +42,11 @@ function App() {
   }
   useEffect(()=>{ if(token) loadApp(); }, [token]);
   useEffect(()=>{
+    if (!token || tab !== 'Movies') return;
+    const timer = setInterval(async () => { try { const d = await request('/api/movies'); setMovies(d.movies); } catch {} }, 10000);
+    return () => clearInterval(timer);
+  }, [token, tab]);
+  useEffect(()=>{
     if (!token) return;
     const s = io({ auth: { token } });
     s.on('message', msg => {
@@ -93,7 +98,7 @@ function App() {
     <nav>{['Chats','Movies','Contacts','Settings'].map(t=><button className={tab===t?'active':''} onClick={()=>setTab(t)} key={t}>{t}</button>)}</nav>
     {error && <div className="notice" onClick={()=>setError('')}>{error} ×</div>}
     {tab==='Chats' && <section className="layout"><aside className="panel"><h3>Chats</h3>{users.filter(u=>u.id!==me.id).map(u=><button className={'user '+(selected?.id===u.id?'chosen':'')} key={u.id} onClick={()=>openChat(u)}><span className="avatar">{u.username[0]?.toUpperCase()}</span><span>{u.username}<small>{u.email}</small></span></button>)}</aside><section className="panel conversation">{selected?<><h3>{selected.username}</h3><div className="messages">{messages.map(m=><div className={'bubble '+(m.from===me.id?'mine':'')} key={m.id}>{m.text}<small>{new Date(m.createdAt).toLocaleString()}</small></div>)}</div><form onSubmit={sendMessage} className="composer"><input value={text} onChange={e=>setText(e.target.value)} placeholder="Write a message..." /><button>Send</button></form></>:<div className="empty">Choose a person to start chatting.</div>}</section></section>}
-    {tab==='Movies' && <section className="panel page"><h2>Movie link hub</h2><form className="movieform" onSubmit={addMovie}><input placeholder="Movie title" value={movieTitle} onChange={e=>setMovieTitle(e.target.value)} required/><input type="url" placeholder="https://example.com" value={movieUrl} onChange={e=>setMovieUrl(e.target.value)} required/><button>Add link</button></form>{movies.map(m=><article className="movie" key={m.id}><div><b>{m.title}</b><small>{m.addedBy}</small></div><a href={m.url} target="_blank" rel="noreferrer">Open link ↗</a></article>)}</section>}
+    {tab==='Movies' && <section className="panel page"><h2>Movie link hub</h2><p className="muted">Links shared in Telegram groups or channels where your collector bot can receive messages will appear here automatically. Updates refresh every 10 seconds.</p><form className="movieform" onSubmit={addMovie}><input placeholder="Movie title" value={movieTitle} onChange={e=>setMovieTitle(e.target.value)} required/><input type="url" placeholder="https://example.com" value={movieUrl} onChange={e=>setMovieUrl(e.target.value)} required/><button>Add link</button></form>{movies.map(m=><article className="movie" key={m.id}><div><b>{m.title}</b><small>{m.addedBy}</small></div><a href={m.url} target="_blank" rel="noreferrer">Open link ↗</a></article>)}</section>}
     {tab==='Contacts' && <section className="panel page"><h2>People</h2>{users.filter(u=>u.id!==me.id).map(u=><p key={u.id}>● {u.username} <small>{u.email}</small></p>)}</section>}
     {tab==='Settings' && <section className="panel page"><h2>Settings</h2><p>Signed in as <b>{me.username}</b></p><p>{me.email}</p><button onClick={logout}>Log out</button><p className="muted">Telegramx starter app. Messages are not end-to-end encrypted.</p></section>}
   </div>;
