@@ -53,6 +53,11 @@ async function initDatabase() {
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
+  
+  await pool.query(`
+  ALTER TABLE users
+  ALTER COLUMN created_at SET DEFAULT NOW()
+`);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS messages (
