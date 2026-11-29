@@ -76,21 +76,7 @@ async function initDatabase() {
   );
 
   // CHECK OLD MESSAGE USER REFERENCES
-  const messageCheck = await pool.query(`
-    SELECT
-      COUNT(*) AS total_messages,
-      COUNT(*) FILTER (WHERE s.id IS NOT NULL) AS sender_id_matches,
-      COUNT(*) FILTER (WHERE r.id IS NOT NULL) AS receiver_id_matches,
-      COUNT(*) FILTER (WHERE su.id IS NOT NULL) AS sender_username_matches,
-      COUNT(*) FILTER (WHERE ru.id IS NOT NULL) AS receiver_username_matches
-    FROM messages m
-    LEFT JOIN users s ON m.from_user = s.id
-    LEFT JOIN users r ON m.to_user = r.id
-    LEFT JOIN users su ON LOWER(m.from_user) = LOWER(su.username)
-    LEFT JOIN users ru ON LOWER(m.to_user) = LOWER(ru.username)
-  `);
-
-  console.log('MESSAGE USER MATCH CHECK:', messageCheck.rows[0]);
+  
   const columnTypes = await pool.query(`
     SELECT column_name, data_type, is_nullable
     FROM information_schema.columns
@@ -129,10 +115,21 @@ async function initDatabase() {
     END $$;
   `);
 
-  await pool.query(`
-    ALTER TABLE messages
-    ALTER COLUMN created_at TYPE TIMESTAMPTZ
-    USING to_timestamp(created_at / 1000.0)
+    await pool.query(`
+    DO $$
+    BEGIN
+      IF (
+        SELECT data_type
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+        AND table_name = 'messages'
+        AND column_name = 'created_at'
+      ) = 'bigint' THEN
+        ALTER TABLE messages
+        ALTER COLUMN created_at TYPE TIMESTAMPTZ
+        USING to_timestamp(created_at / 1000.0);
+      END IF;
+    END $$;
   `);
 
   await pool.query(`
