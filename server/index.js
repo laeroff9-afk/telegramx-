@@ -100,6 +100,46 @@ async function initDatabase() {
   `);
 
   console.log('MESSAGE COLUMN TYPES:', columnTypes.rows);
+    await pool.query(`
+    DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'messages'
+        AND column_name = 'from_user'
+      ) THEN
+        ALTER TABLE messages RENAME COLUMN from_user TO sender_id;
+      END IF;
+
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'messages'
+        AND column_name = 'to_user'
+      ) THEN
+        ALTER TABLE messages RENAME COLUMN to_user TO receiver_id;
+      END IF;
+
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'messages'
+        AND column_name = 'message_text'
+      ) THEN
+        ALTER TABLE messages RENAME COLUMN message_text TO text;
+      END IF;
+    END $$;
+  `);
+
+  await pool.query(`
+    ALTER TABLE messages
+    ALTER COLUMN created_at TYPE TIMESTAMPTZ
+    USING to_timestamp(created_at / 1000.0)
+  `);
+
+  await pool.query(`
+    ALTER TABLE messages
+    ALTER COLUMN created_at SET DEFAULT NOW()
+  `);
+  
   await pool.query(`
     CREATE INDEX IF NOT EXISTS messages_pair_idx
     ON messages(sender_id, receiver_id, created_at)
