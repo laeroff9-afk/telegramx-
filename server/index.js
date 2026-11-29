@@ -91,7 +91,15 @@ async function initDatabase() {
   `);
 
   console.log('MESSAGE USER MATCH CHECK:', messageCheck.rows[0]);
+  const columnTypes = await pool.query(`
+    SELECT column_name, data_type, is_nullable
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+    AND table_name = 'messages'
+    ORDER BY ordinal_position
+  `);
 
+  console.log('MESSAGE COLUMN TYPES:', columnTypes.rows);
   await pool.query(`
     CREATE INDEX IF NOT EXISTS messages_pair_idx
     ON messages(sender_id, receiver_id, created_at)
