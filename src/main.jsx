@@ -1,9 +1,11 @@
+
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { io } from 'socket.io-client';
 import './style.css';
 
 const API = '';
+
 function App() {
   const [token, setToken] = useState(localStorage.getItem('tx_token') || '');
   const [me, setMe] = useState(null);
@@ -22,88 +24,435 @@ function App() {
   const [error, setError] = useState('');
   const [socket, setSocket] = useState(null);
 
-  async function request(path, options={}) {
-    const res = await fetch(API + path, { ...options, headers: {
-      'Content-Type':'application/json',
-      ...(token ? { Authorization: 'Bearer ' + token } : {}),
-      ...(options.headers || {})
-    }});
-    const data = await res.json().catch(()=>({}));
+  async function request(path, options = {}) {
+    const res = await fetch(API + path, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(options.headers || {})
+      }
+    });
+
+    const data = await res.json().catch(() => ({}));
+
     if (!res.ok) throw new Error(data.error || 'Request failed');
     return data;
   }
+
   async function loadApp() {
     try {
       const data = await request('/api/me');
       setMe(data.user);
-      const [u,m] = await Promise.all([request('/api/users'), request('/api/movies')]);
-      setUsers(u.users); setMovies(m.movies);
-    } catch(e) { setToken(''); localStorage.removeItem('tx_token'); }
+
+      const [u, m] = await Promise.all([
+        request('/api/users'),
+        request('/api/movies')
+      ]);
+
+      setUsers(u.users);
+      setMovies(m.movies);
+    } catch (e) {
+      setToken('');
+      localStorage.removeItem('tx_token');
+    }
   }
-  useEffect(()=>{ if(token) loadApp(); }, [token]);
-  useEffect(()=>{
+
+  useEffect(() => {
+    if (token) loadApp();
+  }, [token]);
+
+  useEffect(() => {
     if (!token || tab !== 'Movies') return;
-    const timer = setInterval(async () => { try { const d = await request('/api/movies'); setMovies(d.movies); } catch {} }, 10000);
+
+    const timer = setInterval(async () => {
+      try {
+        const d = await request('/api/movies');
+        setMovies(d.movies);
+      } catch {}
+    }, 10000);
+
     return () => clearInterval(timer);
   }, [token, tab]);
-  useEffect(()=>{
+
+  useEffect(() => {
     if (!token) return;
+
     const s = io({ auth: { token } });
+
     s.on('message', msg => {
-      if (selected && msg.from === selected.id) setMessages(old => [...old, msg]);
+      if (selected && msg.from === selected.id) {
+        setMessages(old => [...old, msg]);
+      }
     });
+
     setSocket(s);
-    return ()=>s.disconnect();
+
+    return () => s.disconnect();
   }, [token, selected?.id]);
+
   async function authenticate(e) {
-    e.preventDefault(); setError('');
+    e.preventDefault();
+    setError('');
+
     try {
-      const data = await request('/api/' + authMode, { method:'POST', body:JSON.stringify({ email, password, username }) });
-      localStorage.setItem('tx_token', data.token); setToken(data.token);
-    } catch(e) { setError(e.message); }
+      const data = await request('/api/' + authMode, {
+        method: 'POST',
+        body: JSON.stringify({ email, password, username })
+      });
+
+      localStorage.setItem('tx_token', data.token);
+      setToken(data.token);
+    } catch (e) {
+      setError(e.message);
+    }
   }
+
   async function openChat(user) {
     setSelected(user);
-    try { const d = await request('/api/messages/' + user.id); setMessages(d.messages); }
-    catch(e) { setError(e.message); }
+    setError('');
+
+    try {
+      const d = await request('/api/messages/' + user.id);
+      setMessages(d.messages);
+    } catch (e) {
+      setError(e.message);
+    }
   }
+
   async function sendMessage(e) {
     e.preventDefault();
+
     if (!text.trim() || !selected) return;
+
     try {
-      const d = await request('/api/messages', { method:'POST', body:JSON.stringify({ receiverId:selected.id, text }) });
-      setMessages(old=>[...old,d.message]); setText('');
-    } catch(e) { setError(e.message); }
+      const d = await request('/api/messages', {
+        method: 'POST',
+        body: JSON.stringify({
+          receiverId: selected.id,
+          text
+        })
+      });
+
+      setMessages(old => [...old, d.message]);
+      setText('');
+    } catch (e) {
+      setError(e.message);
+    }
   }
+
   async function addMovie(e) {
     e.preventDefault();
+
     try {
-      const d = await request('/api/movies', { method:'POST', body:JSON.stringify({ title:movieTitle, url:movieUrl }) });
-      setMovies(old=>[d.movie,...old]); setMovieTitle(''); setMovieUrl('');
-    } catch(e) { setError(e.message); }
+      const d = await request('/api/movies', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: movieTitle,
+          url: movieUrl
+        })
+      });
+
+      setMovies(old => [d.movie, ...old]);
+      setMovieTitle('');
+      setMovieUrl('');
+    } catch (e) {
+      setError(e.message);
+    }
   }
-  function logout(){ localStorage.removeItem('tx_token'); setToken(''); setMe(null); setSelected(null); }
 
-  if (!token || !me) return <main className="auth"><div className="brand">✦ Telegramx</div><p className="muted">Messages, people and shared movie links.</p><form onSubmit={authenticate} className="panel">
-    <h2>{authMode==='login'?'Welcome back':'Create your account'}</h2>
-    {authMode==='register' && <input placeholder="Username" value={username} onChange={e=>setUsername(e.target.value)} required />}
-    <input type="email" placeholder="Email address" value={email} onChange={e=>setEmail(e.target.value)} required />
-    <input type="password" placeholder="Password (at least 8 characters)" value={password} onChange={e=>setPassword(e.target.value)} required minLength="8" />
-    {error && <p className="error">{error}</p>}
-    <button>{authMode==='login'?'Log in':'Create account'}</button>
-    <p className="switch" onClick={()=>setAuthMode(authMode==='login'?'register':'login')}>{authMode==='login'?'New here? Create an account':'Already registered? Log in'}</p>
-  </form></main>;
+  function logout() {
+    localStorage.removeItem('tx_token');
+    setToken('');
+    setMe(null);
+    setSelected(null);
+  }
 
-  return <div className="app"><header><div><b>✦ Telegramx</b><small>{me.username} · online</small></div><button className="ghost" onClick={logout}>Log out</button></header>
-    <nav>{['Chats','Movies','Contacts','Settings'].map(t=><button className={tab===t?'active':''} onClick={()=>setTab(t)} key={t}>{t}</button>)}</nav>
-    {error && <div className="notice" onClick={()=>setError('')}>{error} ×</div>}
-    {tab==='Chats' && <section className="layout"><aside className="panel"><h3>Chats</h3>{users.filter(u=>u.id!==me.id).map(u=><button className={'user '+(selected?.id===u.id?'chosen':'')} key={u.id} onClick={()=>openChat(u)}><span className="avatar">{u.username[0]?.toUpperCase()}</span><span>{u.username}<small>{u.email}</small></span></button>)}</aside><section className="panel conversation">{selected?<><h3>{selected.username}</h3><div className="messages">{messages.map(m=><div className={'bubble '+(m.from===me.id?'mine':'')} key={m.id}>{m.text}<small>{new Date(m.createdAt).toLocaleString()}</small></div>)}</div><form onSubmit={sendMessage} className="composer"><input value={text} onChange={e=>setText(e.target.value)} placeholder="Write a message..." /><button>Send</button></form></>:<div className="empty">Choose a person to start chatting.</div>}</section></section>}
-    {tab==='Movies' && <section className="panel page"><h2>Movie link hub</h2><p className="muted">Links shared in Telegram groups or channels where your collector bot can receive messages appear here. YouTube titles and thumbnails are fetched automatically when available. Updates refresh every 10 seconds.</p><form className="movieform" onSubmit={addMovie}><input placeholder="Movie title (optional for YouTube)" value={movieTitle} onChange={e=>setMovieTitle(e.target.value)}/><input type="url" placeholder="https://example.com" value={movieUrl} onChange={e=>setMovieUrl(e.target.value)} required/><button>Add link</button></form>{movies.map(m=><article className="movie" key={m.id}>
-      {m.thumbnail && <a className="movie-thumb" href={m.url} target="_blank" rel="noreferrer"><img src={m.thumbnail} alt={m.title || 'Video thumbnail'} loading="lazy" /></a>}
-      <div className="movie-info"><b>{m.title || 'Shared movie link'}</b><small>{m.addedBy}{m.createdAt ? ' · ' + new Date(m.createdAt).toLocaleDateString() : ''}</small><a href={m.url} target="_blank" rel="noreferrer">Open original video or link ↗</a></div>
-    </article>)}</section>}
-    {tab==='Contacts' && <section className="panel page"><h2>People</h2>{users.filter(u=>u.id!==me.id).map(u=><p key={u.id}>● {u.username} <small>{u.email}</small></p>)}</section>}
-    {tab==='Settings' && <section className="panel page"><h2>Settings</h2><p>Signed in as <b>{me.username}</b></p><p>{me.email}</p><button onClick={logout}>Log out</button><p className="muted">Telegramx starter app. Messages are not end-to-end encrypted.</p></section>}
-  </div>;
+  function messageIsMine(m) {
+    return m.from === me.id || m.sender_id === me.id;
+  }
+
+  function messageTime(m) {
+    const date = m.createdAt || m.created_at;
+    return date ? new Date(date).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit'
+    }) : '';
+  }
+
+  if (!token || !me) {
+    return (
+      <main className="auth">
+        <div className="brand">✦ Telegramx</div>
+        <p className="muted">Messages, people and shared movie links.</p>
+
+        <form onSubmit={authenticate} className="panel">
+          <h2>{authMode === 'login' ? 'Welcome back' : 'Create your account'}</h2>
+
+          {authMode === 'register' && (
+            <input
+              placeholder="Username"
+              value={username}
+              onChange={e => setUsername(e.target.value)}
+              required
+            />
+          )}
+
+          <input
+            type="email"
+            placeholder="Email address"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            required
+          />
+
+          <input
+            type="password"
+            placeholder="Password (at least 8 characters)"
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+            required
+            minLength="8"
+          />
+
+          {error && <p className="error">{error}</p>}
+
+          <button>
+            {authMode === 'login' ? 'Log in' : 'Create account'}
+          </button>
+
+          <p
+            className="switch"
+            onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}
+          >
+            {authMode === 'login'
+              ? 'New here? Create an account'
+              : 'Already registered? Log in'}
+          </p>
+        </form>
+      </main>
+    );
+  }
+
+  return (
+    <div className="app instagram-app">
+
+      <header className="main-header">
+        <div>
+          <b>✦ Telegramx</b>
+          <small>{me.username} · online</small>
+        </div>
+
+        <button className="ghost" onClick={logout}>Log out</button>
+      </header>
+
+      <nav>
+        {['Chats', 'Movies', 'Contacts', 'Settings'].map(t => (
+          <button
+            className={tab === t ? 'active' : ''}
+            onClick={() => {
+              setTab(t);
+              setSelected(null);
+            }}
+            key={t}
+          >
+            {t}
+          </button>
+        ))}
+      </nav>
+
+      {error && (
+        <div className="notice" onClick={() => setError('')}>
+          {error} ×
+        </div>
+      )}
+
+      {tab === 'Chats' && (
+        <section className="chat-layout">
+
+          <aside className={`inbox-panel ${selected ? 'inbox-hidden' : ''}`}>
+            <div className="inbox-heading">
+              <h2>{me.username}</h2>
+              <span>✎</span>
+            </div>
+
+            <h3>Messages</h3>
+
+            {users.filter(u => u.id !== me.id).length === 0 && (
+              <p className="empty">No contacts yet.</p>
+            )}
+
+            {users.filter(u => u.id !== me.id).map(u => (
+              <button
+                className={`chat-user ${selected?.id === u.id ? 'chosen' : ''}`}
+                key={u.id}
+                onClick={() => openChat(u)}
+              >
+                <span className="avatar">
+                  {u.username[0]?.toUpperCase()}
+                </span>
+
+                <span className="chat-user-info">
+                  <b>{u.username}</b>
+                  <small>Tap to open conversation</small>
+                </span>
+              </button>
+            ))}
+          </aside>
+
+          <section className={`conversation-panel ${selected ? 'conversation-open' : ''}`}>
+
+            {selected ? (
+              <>
+                <div className="conversation-header">
+                  <button
+                    className="back-button"
+                    onClick={() => setSelected(null)}
+                  >
+                    ‹
+                  </button>
+
+                  <span className="avatar">
+                    {selected.username[0]?.toUpperCase()}
+                  </span>
+
+                  <div className="conversation-user">
+                    <b>{selected.username}</b>
+                    <small>Telegramx conversation</small>
+                  </div>
+                </div>
+
+                <div className="messages">
+                  {messages.length === 0 && (
+                    <div className="empty-chat">
+                      <span className="avatar large-avatar">
+                        {selected.username[0]?.toUpperCase()}
+                      </span>
+                      <h3>{selected.username}</h3>
+                      <p>Start a conversation on Telegramx.</p>
+                    </div>
+                  )}
+
+                  {messages.map((m, index) => (
+                    <div
+                      className={`message-row ${messageIsMine(m) ? 'message-right' : 'message-left'}`}
+                      key={m.id || index}
+                    >
+                      {!messageIsMine(m) && (
+                        <span className="message-avatar">
+                          {selected.username[0]?.toUpperCase()}
+                        </span>
+                      )}
+
+                      <div className={`bubble ${messageIsMine(m) ? 'mine' : 'theirs'}`}>
+                        <div>{m.text}</div>
+                        <small>{messageTime(m)}</small>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <form onSubmit={sendMessage} className="composer">
+                  <span className="composer-icon">☺</span>
+
+                  <input
+                    value={text}
+                    onChange={e => setText(e.target.value)}
+                    placeholder="Message..."
+                  />
+
+                  <button disabled={!text.trim()}>Send</button>
+                </form>
+              </>
+            ) : (
+              <div className="empty-inbox">
+                <div className="send-icon">➤</div>
+                <h2>Your messages</h2>
+                <p>Select a person to start chatting.</p>
+              </div>
+            )}
+
+          </section>
+        </section>
+      )}
+
+      {tab === 'Movies' && (
+        <section className="panel page">
+          <h2>Movie link hub</h2>
+
+          <p className="muted">
+            Links shared in Telegram groups or channels where your collector bot
+            can receive messages appear here. YouTube titles and thumbnails are
+            fetched automatically when available. Updates refresh every 10 seconds.
+          </p>
+
+          <form className="movieform" onSubmit={addMovie}>
+            <input
+              placeholder="Movie title (optional for YouTube)"
+              value={movieTitle}
+              onChange={e => setMovieTitle(e.target.value)}
+            />
+
+            <input
+              type="url"
+              placeholder="https://example.com"
+              value={movieUrl}
+              onChange={e => setMovieUrl(e.target.value)}
+              required
+            />
+
+            <button>Add link</button>
+          </form>
+
+          {movies.map(m => (
+            <article className="movie" key={m.id}>
+              {m.thumbnail && (
+                <a className="movie-thumb" href={m.url} target="_blank" rel="noreferrer">
+                  <img src={m.thumbnail} alt={m.title || 'Video thumbnail'} loading="lazy" />
+                </a>
+              )}
+
+              <div className="movie-info">
+                <b>{m.title || 'Shared movie link'}</b>
+                <small>
+                  {m.addedBy}
+                  {m.createdAt ? ' · ' + new Date(m.createdAt).toLocaleDateString() : ''}
+                </small>
+                <a href={m.url} target="_blank" rel="noreferrer">
+                  Open original video or link ↗
+                </a>
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
+
+      {tab === 'Contacts' && (
+        <section className="panel page">
+          <h2>People</h2>
+
+          {users.filter(u => u.id !== me.id).map(u => (
+            <p key={u.id}>
+              ● {u.username} <small>{u.email}</small>
+            </p>
+          ))}
+        </section>
+      )}
+
+      {tab === 'Settings' && (
+        <section className="panel page">
+          <h2>Settings</h2>
+          <p>Signed in as <b>{me.username}</b></p>
+          <p>{me.email}</p>
+          <button onClick={logout}>Log out</button>
+          <p className="muted">
+            Telegramx starter app. Messages are not end-to-end encrypted.
+          </p>
+        </section>
+      )}
+
+    </div>
+  );
 }
+
 createRoot(document.getElementById('root')).render(<App />);
