@@ -579,7 +579,8 @@ async function telegramPoll() {
           }
         }
       } catch (error) {
-        console.error('Telegram polling error:', error.message);
+        console.error('Telegram polling error:', error);
+console.error('Telegram error details:', error.cause);
 
         await new Promise(resolve => setTimeout(resolve, 5000));
       }
