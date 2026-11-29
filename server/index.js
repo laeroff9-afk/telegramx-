@@ -62,7 +62,18 @@ async function initDatabase() {
       text TEXT NOT NULL DEFAULT '',
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
+  `);  const schemaCheck = await pool.query(`
+    SELECT column_name
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+    AND table_name = 'messages'
+    ORDER BY ordinal_position
   `);
+
+  console.log(
+    'MESSAGES TABLE COLUMNS:',
+    schemaCheck.rows.map(row => row.column_name)
+  );
 
   await pool.query(`
     CREATE INDEX IF NOT EXISTS messages_pair_idx
