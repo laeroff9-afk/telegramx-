@@ -56,8 +56,7 @@ async function initDatabase() {
   
   await pool.query(`
   ALTER TABLE users
-  ALTER COLUMN created_at
-  SET DEFAULT (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT
+  ADD COLUMN IF NOT EXISTS profile_photo TEXT NOT NULL DEFAULT ''
 `);
   
   await pool.query(`
