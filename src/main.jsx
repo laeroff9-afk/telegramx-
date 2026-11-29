@@ -71,7 +71,7 @@ function App() {
     e.preventDefault();
     if (!text.trim() || !selected) return;
     try {
-      const d = await request('/api/messages', { method:'POST', body:JSON.stringify({ to:selected.id, text }) });
+      const d = await request('/api/messages', { method:'POST', body:JSON.stringify({ receiverId:selected.id, text }) });
       setMessages(old=>[...old,d.message]); setText('');
     } catch(e) { setError(e.message); }
   }
