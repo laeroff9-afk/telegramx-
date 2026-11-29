@@ -70,10 +70,27 @@ async function initDatabase() {
     ORDER BY ordinal_position
   `);
 
-  console.log(
+    console.log(
     'MESSAGES TABLE COLUMNS:',
     schemaCheck.rows.map(row => row.column_name)
   );
+
+  // CHECK OLD MESSAGE USER REFERENCES
+  const messageCheck = await pool.query(`
+    SELECT
+      COUNT(*) AS total_messages,
+      COUNT(*) FILTER (WHERE s.id IS NOT NULL) AS sender_id_matches,
+      COUNT(*) FILTER (WHERE r.id IS NOT NULL) AS receiver_id_matches,
+      COUNT(*) FILTER (WHERE su.id IS NOT NULL) AS sender_username_matches,
+      COUNT(*) FILTER (WHERE ru.id IS NOT NULL) AS receiver_username_matches
+    FROM messages m
+    LEFT JOIN users s ON m.from_user = s.id
+    LEFT JOIN users r ON m.to_user = r.id
+    LEFT JOIN users su ON LOWER(m.from_user) = LOWER(su.username)
+    LEFT JOIN users ru ON LOWER(m.to_user) = LOWER(ru.username)
+  `);
+
+  console.log('MESSAGE USER MATCH CHECK:', messageCheck.rows[0]);
 
   await pool.query(`
     CREATE INDEX IF NOT EXISTS messages_pair_idx
