@@ -196,9 +196,10 @@ function publicUser(user) {
   return {
     id: user.id,
     username: user.username,
-    email: user.email
+    email: user.email,
+    profilePhoto: user.profile_photo || ''
   };
-}
+ }
 
 // LINK INFORMATION
 
