@@ -56,9 +56,10 @@ async function initDatabase() {
   
   await pool.query(`
   ALTER TABLE users
-  ALTER COLUMN created_at SET DEFAULT NOW()
+  ALTER COLUMN created_at
+  SET DEFAULT (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT
 `);
-
+  
   await pool.query(`
     CREATE TABLE IF NOT EXISTS messages (
       id TEXT PRIMARY KEY,
