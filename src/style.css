@@ -499,6 +499,12 @@ nav button.active {
   .movieform {
     flex-direction: column;
   }
+ 
+.avatar {
+  position: relative;
+  overflow: visible;
+  flex-shrink: 0;
+}
 
   .movie {
     align-items: flex-start;
