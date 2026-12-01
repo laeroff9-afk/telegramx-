@@ -697,12 +697,39 @@ io.on('connection', socket => {
 
   socket.join(userId);
 
+  if (!onlineUsers.has(userId)) {
+    onlineUsers.set(userId, new Set());
+  }
+
+  onlineUsers.get(userId).add(socket.id);
+
   console.log('User connected:', userId);
 
+  io.emit('user_status', {
+    userId,
+    online: true
+  });
+
   socket.on('disconnect', () => {
+    const connections = onlineUsers.get(userId);
+
+    if (connections) {
+      connections.delete(socket.id);
+
+      if (connections.size === 0) {
+        onlineUsers.delete(userId);
+
+        io.emit('user_status', {
+          userId,
+          online: false
+        });
+      }
+    }
+
     console.log('User disconnected:', userId);
   });
 });
+
 
 // SERVE FRONTEND
 
