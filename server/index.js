@@ -386,7 +386,7 @@ app.post('/api/login', async (req, res) => {
 app.get('/api/me', auth, async (req, res) => {
   try {
     const result = await pool.query(
-      'SELECT id, username, email FROM users WHERE id = $1',
+      'SELECT id, username, email, profile_photo FROM users WHERE id = $1',
       [req.user.id]
     );
 
