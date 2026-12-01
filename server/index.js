@@ -669,6 +669,9 @@ console.error('Telegram error details:', error.cause);
     telegramStarted = false;
   }
 }
+// ONLINE USER TRACKING
+
+const onlineUsers = new Map();
 
 // SOCKET.IO AUTHENTICATION
 
