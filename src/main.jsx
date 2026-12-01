@@ -74,21 +74,48 @@ function App() {
     return () => clearInterval(timer);
   }, [token, tab]);
 
-  useEffect(() => {
-    if (!token) return;
+useEffect(() => {
+  if (!token || !me) return;
 
-    const s = io({ auth: { token } });
+  const s = io({ auth: { token } });
 
-    s.on('message', msg => {
-      if (selected && msg.from === selected.id) {
-        setMessages(old => [...old, msg]);
-      }
-    });
+  // Receive new private messages
+  s.on('new_message', msg => {
+    if (
+      selected &&
+      msg.senderId === selected.id &&
+      msg.receiverId === me.id
+    ) {
+      setMessages(old => {
+        if (old.some(m => m.id === msg.id)) return old;
+        return [...old, msg];
+      });
+    }
+  });
 
-    setSocket(s);
+  // Update contacts when someone comes online or goes offline
+  s.on('user_status', status => {
+    setUsers(old =>
+      old.map(user =>
+        user.id === status.userId
+          ? { ...user, online: status.online }
+          : user
+      )
+    );
 
-    return () => s.disconnect();
-  }, [token, selected?.id]);
+    setSelected(old =>
+      old && old.id === status.userId
+        ? { ...old, online: status.online }
+        : old
+    );
+  });
+
+  setSocket(s);
+
+  return () => {
+    s.disconnect();
+  };
+}, [token, me?.id, selected?.id]);
 
   async function authenticate(e) {
     e.preventDefault();
