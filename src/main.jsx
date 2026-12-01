@@ -195,7 +195,11 @@ useEffect(() => {
   }
 
   function messageIsMine(m) {
-    return m.from === me.id || m.sender_id === me.id;
+  return (
+    m.senderId === me.id ||
+    m.sender_id === me.id ||
+    m.from === me.id
+  );
   }
 
   function messageTime(m) {
