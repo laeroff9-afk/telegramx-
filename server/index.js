@@ -419,8 +419,12 @@ app.get('/api/users', auth, async (req, res) => {
     );
 
     res.json({
-      users: result.rows.map(publicUser)
-    });
+  users: result.rows.map(user => ({
+    ...publicUser(user),
+    online: onlineUsers.has(user.id)
+  }))
+});
+  
   } catch (error) {
     res.status(500).json({
       error: 'Could not load users'
