@@ -359,9 +359,11 @@ useEffect(() => {
 </span>
 
                   <div className="conversation-user">
-                    <b>{selected.username}</b>
-                    <small>Telegramx conversation</small>
-                  </div>
+  <b>{selected.username}</b>
+  <small>
+    {selected.online ? 'Active now' : 'Offline'}
+  </small>
+  </div>
                 </div>
 
                 <div className="messages">
