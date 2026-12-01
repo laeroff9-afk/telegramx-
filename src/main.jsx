@@ -344,9 +344,15 @@ useEffect(() => {
                     ‹
                   </button>
 
-                  <span className="avatar">
-                    {selected.username[0]?.toUpperCase()}
-                  </span>
+                  <span className={`avatar ${selected.online ? 'is-online' : ''}`}>
+  {selected.profilePhoto ? (
+    <img src={selected.profilePhoto} alt={selected.username} />
+  ) : (
+    selected.username[0]?.toUpperCase()
+  )}
+
+  {selected.online && <i className="online-dot"></i>}
+</span>
 
                   <div className="conversation-user">
                     <b>{selected.username}</b>
