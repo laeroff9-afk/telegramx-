@@ -314,9 +314,15 @@ useEffect(() => {
                 key={u.id}
                 onClick={() => openChat(u)}
               >
-                <span className="avatar">
-                  {u.username[0]?.toUpperCase()}
-                </span>
+                <span className={`avatar ${u.online ? 'is-online' : ''}`}>
+  {u.profilePhoto ? (
+    <img src={u.profilePhoto} alt={u.username} />
+  ) : (
+    u.username[0]?.toUpperCase()
+  )}
+
+  {u.online && <i className="online-dot"></i>}
+</span>
 
                 <span className="chat-user-info">
                   <b>{u.username}</b>
