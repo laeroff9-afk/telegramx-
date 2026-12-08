@@ -139,10 +139,27 @@ async function initDatabase() {
 
   await pool.query(`
     ALTER TABLE messages
-    ALTER COLUMN created_at SET DEFAULT NOW()
+    ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ
   `);
-  
+
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS message_reactions (
+      message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      emoji TEXT NOT NULL,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      PRIMARY KEY (message_id, user_id)
+    )
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS message_reactions_message_idx
+    ON message_reactions(message_id)
+  `);
+
+ await pool.query(`
     CREATE INDEX IF NOT EXISTS messages_pair_idx
     ON messages(sender_id, receiver_id, created_at)
   `);
