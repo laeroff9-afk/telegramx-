@@ -1,8 +1,9 @@
+
 import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import pg from 'pg';
@@ -22,13 +23,12 @@ const DATABASE_URL = process.env.DATABASE_URL;
 const JWT_SECRET = process.env.JWT_SECRET;
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 
-if (!DATABASE_URL) {
-  console.error('DATABASE_URL is not set');
-  process.exit(1);
-}
+const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME;
+const CLOUDINARY_API_KEY = process.env.CLOUDINARY_API_KEY;
+const CLOUDINARY_API_SECRET = process.env.CLOUDINARY_API_SECRET;
 
-if (!JWT_SECRET) {
-  console.error('JWT_SECRET is not set');
+if (!DATABASE_URL || !JWT_SECRET) {
+  console.error('DATABASE_URL or JWT_SECRET is missing');
   process.exit(1);
 }
 
@@ -39,13 +39,12 @@ const pool = new Pool({
     : false
 });
 
-app.use(express.json({ limit: '10mb' }));
-
-// ONLINE USERS
+app.use(express.json({ limit: '12mb' }));
 
 const onlineUsers = new Map();
 
-// DATABASE SETUP AND MIGRATIONS
+
+// DATABASE
 
 async function initDatabase() {
   await pool.query(`
@@ -73,20 +72,16 @@ async function initDatabase() {
     )
   `);
 
-  // Preserve compatibility with the older messages table.
-
   await pool.query(`
     DO $$
     BEGIN
       IF EXISTS (
         SELECT 1 FROM information_schema.columns
-        WHERE table_schema = 'public'
-        AND table_name = 'messages'
+        WHERE table_name = 'messages'
         AND column_name = 'from_user'
       ) AND NOT EXISTS (
         SELECT 1 FROM information_schema.columns
-        WHERE table_schema = 'public'
-        AND table_name = 'messages'
+        WHERE table_name = 'messages'
         AND column_name = 'sender_id'
       ) THEN
         ALTER TABLE messages RENAME COLUMN from_user TO sender_id;
@@ -94,13 +89,11 @@ async function initDatabase() {
 
       IF EXISTS (
         SELECT 1 FROM information_schema.columns
-        WHERE table_schema = 'public'
-        AND table_name = 'messages'
+        WHERE table_name = 'messages'
         AND column_name = 'to_user'
       ) AND NOT EXISTS (
         SELECT 1 FROM information_schema.columns
-        WHERE table_schema = 'public'
-        AND table_name = 'messages'
+        WHERE table_name = 'messages'
         AND column_name = 'receiver_id'
       ) THEN
         ALTER TABLE messages RENAME COLUMN to_user TO receiver_id;
@@ -108,13 +101,11 @@ async function initDatabase() {
 
       IF EXISTS (
         SELECT 1 FROM information_schema.columns
-        WHERE table_schema = 'public'
-        AND table_name = 'messages'
+        WHERE table_name = 'messages'
         AND column_name = 'message_text'
       ) AND NOT EXISTS (
         SELECT 1 FROM information_schema.columns
-        WHERE table_schema = 'public'
-        AND table_name = 'messages'
+        WHERE table_name = 'messages'
         AND column_name = 'text'
       ) THEN
         ALTER TABLE messages RENAME COLUMN message_text TO text;
@@ -122,16 +113,12 @@ async function initDatabase() {
     END $$;
   `);
 
-  // Convert old millisecond timestamps to PostgreSQL timestamps.
-
   await pool.query(`
     DO $$
     BEGIN
       IF EXISTS (
-        SELECT 1
-        FROM information_schema.columns
-        WHERE table_schema = 'public'
-        AND table_name = 'messages'
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'messages'
         AND column_name = 'created_at'
         AND data_type = 'bigint'
       ) THEN
@@ -147,23 +134,23 @@ async function initDatabase() {
     ALTER COLUMN created_at SET DEFAULT NOW()
   `);
 
-  // Advanced message columns.
-
   await pool.query(`
     ALTER TABLE messages
     ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ,
-    ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ
+    ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS message_type TEXT NOT NULL DEFAULT 'text',
+    ADD COLUMN IF NOT EXISTS media_url TEXT,
+    ADD COLUMN IF NOT EXISTS media_public_id TEXT,
+    ADD COLUMN IF NOT EXISTS photo_mode TEXT NOT NULL DEFAULT 'keep',
+    ADD COLUMN IF NOT EXISTS viewed_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS view_count INTEGER NOT NULL DEFAULT 0
   `);
-
-  // IMPORTANT: IDs are TEXT UUIDs, not INTEGER.
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS message_reactions (
-      message_id TEXT NOT NULL
-        REFERENCES messages(id) ON DELETE CASCADE,
-      user_id TEXT NOT NULL
-        REFERENCES users(id) ON DELETE CASCADE,
+      message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       emoji TEXT NOT NULL,
       created_at TIMESTAMPTZ DEFAULT NOW(),
       PRIMARY KEY (message_id, user_id)
@@ -180,8 +167,6 @@ async function initDatabase() {
     ON messages(sender_id, receiver_id, created_at)
   `);
 
-  // Movies database.
-
   await pool.query(`
     CREATE TABLE IF NOT EXISTS movies (
       id TEXT PRIMARY KEY,
@@ -196,14 +181,12 @@ async function initDatabase() {
   console.log('Telegramx database initialized successfully');
 }
 
+
 // AUTHENTICATION
 
 function makeToken(user) {
   return jwt.sign(
-    {
-      id: user.id,
-      username: user.username
-    },
+    { id: user.id, username: user.username },
     JWT_SECRET,
     { expiresIn: '30d' }
   );
@@ -216,16 +199,11 @@ function auth(req, res, next) {
     : '';
 
   try {
-    if (!token) {
-      throw new Error('Missing token');
-    }
-
+    if (!token) throw new Error('Missing token');
     req.user = jwt.verify(token, JWT_SECRET);
     next();
   } catch {
-    res.status(401).json({
-      error: 'Please log in again'
-    });
+    res.status(401).json({ error: 'Please log in again' });
   }
 }
 
@@ -238,12 +216,98 @@ function publicUser(user) {
   };
 }
 
-// NOTIFY BOTH USERS IN A CONVERSATION
-
 function notifyMessageUsers(message, event, payload) {
   io.to(message.sender_id).emit(event, payload);
   io.to(message.receiver_id).emit(event, payload);
 }
+
+
+// CLOUDINARY PHOTO UPLOAD
+
+function cloudinaryReady() {
+  return Boolean(
+    CLOUDINARY_CLOUD_NAME &&
+    CLOUDINARY_API_KEY &&
+    CLOUDINARY_API_SECRET
+  );
+}
+
+function cloudinarySignature(params) {
+  const text = Object.keys(params)
+    .sort()
+    .map(key => `${key}=${params[key]}`)
+    .join('&');
+
+  return createHash('sha1')
+    .update(text + CLOUDINARY_API_SECRET)
+    .digest('hex');
+}
+
+async function uploadPhoto(dataUri) {
+  if (!cloudinaryReady()) {
+    throw new Error('Cloudinary is not configured');
+  }
+
+  if (typeof dataUri !== 'string') {
+    throw new Error('Photo data is missing');
+  }
+
+  const match = dataUri.match(
+    /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/
+  );
+
+  if (!match) {
+    throw new Error('Only JPG, PNG and WEBP photos are supported');
+  }
+
+  const mimeType = match[1];
+  const base64 = match[2];
+
+  const size = Buffer.byteLength(base64, 'base64');
+
+  if (!size || size > 8 * 1024 * 1024) {
+    throw new Error('Photo must be smaller than 8 MB');
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const folder = 'telegramx/photos';
+
+  const params = { folder, timestamp };
+  const signature = cloudinarySignature(params);
+
+  const form = new URLSearchParams();
+
+  form.set('file', dataUri);
+  form.set('api_key', CLOUDINARY_API_KEY);
+  form.set('timestamp', String(timestamp));
+  form.set('folder', folder);
+  form.set('signature', signature);
+
+  const response = await fetch(
+    `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: form.toString()
+    }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok || !result.secure_url) {
+    console.error('Cloudinary upload error:', result);
+    throw new Error('Photo upload failed');
+  }
+
+  return {
+    url: result.secure_url,
+    publicId: result.public_id,
+    mimeType
+  };
+}
+
 
 // LINK METADATA
 
@@ -274,11 +338,9 @@ async function getLinkMetadata(url) {
     console.error('Link metadata error:', error.message);
   }
 
-  return {
-    title: url,
-    thumbnail: ''
-  };
+  return { title: url, thumbnail: '' };
 }
+
 
 // MOVIES HUB
 
@@ -314,7 +376,8 @@ async function addMovie(title, url, addedBy = 'Telegram') {
   }
 }
 
-// HEALTH CHECK
+
+// HEALTH
 
 app.get('/api/health', async (req, res) => {
   try {
@@ -322,17 +385,18 @@ app.get('/api/health', async (req, res) => {
 
     res.json({
       ok: true,
-      database: 'connected'
+      database: 'connected',
+      cloudinary: cloudinaryReady()
     });
   } catch (error) {
     console.error('Health check error:', error.message);
-
     res.status(500).json({
       ok: false,
       error: 'Database connection failed'
     });
   }
 });
+
 
 // REGISTER
 
@@ -343,9 +407,7 @@ app.post('/api/register', async (req, res) => {
     const password = String(req.body.password || '');
 
     if (!username || !email || !password) {
-      return res.status(400).json({
-        error: 'All fields are required'
-      });
+      return res.status(400).json({ error: 'All fields are required' });
     }
 
     if (username.length < 3 || password.length < 6) {
@@ -355,9 +417,7 @@ app.post('/api/register', async (req, res) => {
     }
 
     if (username.length > 30 || email.length > 254) {
-      return res.status(400).json({
-        error: 'Username or email is too long'
-      });
+      return res.status(400).json({ error: 'Username or email is too long' });
     }
 
     const existing = await pool.query(
@@ -374,16 +434,10 @@ app.post('/api/register', async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 12);
 
     const result = await pool.query(
-      `INSERT INTO users
-       (id, username, email, password)
+      `INSERT INTO users (id, username, email, password)
        VALUES ($1, $2, $3, $4)
        RETURNING id, username, email, profile_photo`,
-      [
-        randomUUID(),
-        username,
-        email,
-        hashedPassword
-      ]
+      [randomUUID(), username, email, hashedPassword]
     );
 
     const user = result.rows[0];
@@ -401,11 +455,10 @@ app.post('/api/register', async (req, res) => {
       });
     }
 
-    res.status(500).json({
-      error: 'Registration failed'
-    });
+    res.status(500).json({ error: 'Registration failed' });
   }
 });
+
 
 // LOGIN
 
@@ -433,12 +486,10 @@ app.post('/api/login', async (req, res) => {
     });
   } catch (error) {
     console.error('Login error:', error.message);
-
-    res.status(500).json({
-      error: 'Login failed'
-    });
+    res.status(500).json({ error: 'Login failed' });
   }
 });
+
 
 // CURRENT USER
 
@@ -446,37 +497,29 @@ app.get('/api/me', auth, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT id, username, email, profile_photo
-       FROM users
-       WHERE id = $1`,
+       FROM users WHERE id = $1`,
       [req.user.id]
     );
 
     if (!result.rows.length) {
-      return res.status(404).json({
-        error: 'User not found'
-      });
+      return res.status(404).json({ error: 'User not found' });
     }
 
-    res.json({
-      user: publicUser(result.rows[0])
-    });
+    res.json({ user: publicUser(result.rows[0]) });
   } catch (error) {
     console.error('Current user error:', error.message);
-
-    res.status(500).json({
-      error: 'Could not load user'
-    });
+    res.status(500).json({ error: 'Could not load user' });
   }
 });
 
-// USERS AND CONTACTS
+
+// USERS
 
 app.get('/api/users', auth, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT id, username, email, profile_photo
-       FROM users
-       WHERE id <> $1
+       FROM users WHERE id <> $1
        ORDER BY username ASC`,
       [req.user.id]
     );
@@ -489,20 +532,15 @@ app.get('/api/users', auth, async (req, res) => {
     });
   } catch (error) {
     console.error('Users error:', error.message);
-
-    res.status(500).json({
-      error: 'Could not load users'
-    });
+    res.status(500).json({ error: 'Could not load users' });
   }
 });
 
+
 // GET PRIVATE MESSAGES
-// Includes edits, deletion status, read receipts and reactions.
 
 app.get('/api/messages/:other', auth, async (req, res) => {
   try {
-    const other = req.params.other;
-
     const result = await pool.query(
       `SELECT
          m.id,
@@ -513,7 +551,16 @@ app.get('/api/messages/:other', auth, async (req, res) => {
          m.edited_at AS "editedAt",
          m.deleted_at AS "deletedAt",
          m.read_at AS "readAt",
-
+         m.message_type AS "messageType",
+         m.photo_mode AS "photoMode",
+         m.viewed_at AS "viewedAt",
+         m.view_count AS "viewCount",
+         CASE
+           WHEN m.message_type = 'photo'
+             AND m.photo_mode <> 'keep'
+           THEN NULL
+           ELSE m.media_url
+         END AS "mediaUrl",
          COALESCE(
            (
              SELECT json_agg(
@@ -527,32 +574,25 @@ app.get('/api/messages/:other', auth, async (req, res) => {
            ),
            '[]'::json
          ) AS reactions
-
        FROM messages m
-
        WHERE
          (m.sender_id = $1 AND m.receiver_id = $2)
          OR
          (m.sender_id = $2 AND m.receiver_id = $1)
-
        ORDER BY m.created_at ASC
        LIMIT 500`,
-      [req.user.id, other]
+      [req.user.id, req.params.other]
     );
 
-    res.json({
-      messages: result.rows
-    });
+    res.json({ messages: result.rows });
   } catch (error) {
     console.error('Messages error:', error.message);
-
-    res.status(500).json({
-      error: 'Could not load messages'
-    });
+    res.status(500).json({ error: 'Could not load messages' });
   }
 });
 
-// SEND PRIVATE MESSAGE
+
+// SEND TEXT MESSAGE
 
 app.post('/api/messages', auth, async (req, res) => {
   try {
@@ -566,9 +606,7 @@ app.post('/api/messages', auth, async (req, res) => {
     }
 
     if (messageText.length > 10000) {
-      return res.status(400).json({
-        error: 'Message is too long'
-      });
+      return res.status(400).json({ error: 'Message is too long' });
     }
 
     if (receiverId === req.user.id) {
@@ -583,9 +621,7 @@ app.post('/api/messages', auth, async (req, res) => {
     );
 
     if (!receiver.rows.length) {
-      return res.status(404).json({
-        error: 'User not found'
-      });
+      return res.status(404).json({ error: 'User not found' });
     }
 
     const result = await pool.query(
@@ -601,60 +637,232 @@ app.post('/api/messages', auth, async (req, res) => {
          edited_at AS "editedAt",
          deleted_at AS "deletedAt",
          read_at AS "readAt"`,
+      [randomUUID(), req.user.id, receiverId, messageText]
+    );
+
+    const message = { ...result.rows[0], reactions: [] };
+
+    io.to(receiverId).emit('new_message', message);
+    io.to(req.user.id).emit('new_message', message);
+
+    res.status(201).json({ message });
+  } catch (error) {
+    console.error('Send message error:', error.message);
+    res.status(500).json({ error: 'Could not send message' });
+  }
+});
+
+
+// SEND PHOTO MESSAGE
+
+app.post('/api/photos', auth, async (req, res) => {
+  try {
+    const receiverId = String(req.body.receiverId || '');
+    const imageData = req.body.imageData;
+    const mode = String(req.body.mode || 'keep');
+
+    if (!receiverId || !imageData) {
+      return res.status(400).json({
+        error: 'Receiver and photo are required'
+      });
+    }
+
+    if (receiverId === req.user.id) {
+      return res.status(400).json({
+        error: 'You cannot send a photo to yourself here'
+      });
+    }
+
+    if (!['keep', 'allow_replay', 'view_once'].includes(mode)) {
+      return res.status(400).json({
+        error: 'Invalid photo mode'
+      });
+    }
+
+    const receiver = await pool.query(
+      'SELECT id FROM users WHERE id = $1',
+      [receiverId]
+    );
+
+    if (!receiver.rows.length) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const uploaded = await uploadPhoto(imageData);
+
+    const result = await pool.query(
+      `INSERT INTO messages
+       (
+         id, sender_id, receiver_id, text,
+         message_type, media_url, media_public_id, photo_mode
+       )
+       VALUES ($1, $2, $3, $4, 'photo', $5, $6, $7)
+       RETURNING
+         id,
+         sender_id AS "senderId",
+         receiver_id AS "receiverId",
+         text,
+         created_at AS "createdAt",
+         message_type AS "messageType",
+         photo_mode AS "photoMode",
+         view_count AS "viewCount"`,
       [
         randomUUID(),
         req.user.id,
         receiverId,
-        messageText
+        '📷 Photo',
+        uploaded.url,
+        uploaded.publicId,
+        mode
       ]
     );
 
     const message = {
       ...result.rows[0],
+      mediaUrl: mode === 'keep' ? uploaded.url : null,
       reactions: []
     };
 
     io.to(receiverId).emit('new_message', message);
     io.to(req.user.id).emit('new_message', message);
 
-    res.status(201).json({
-      message
-    });
+    res.status(201).json({ message });
   } catch (error) {
-    console.error('Send message error:', error.message);
+    console.error('Photo upload error:', error.message);
 
-    res.status(500).json({
-      error: 'Could not send message'
+    res.status(400).json({
+      error: error.message || 'Could not upload photo'
     });
   }
 });
 
-// EDIT OWN MESSAGE
 
-app.patch('/api/messages/:id', auth, async (req, res) => {
+// VIEW OR REPLAY A PHOTO
+
+app.post('/api/messages/:id/view-photo', auth, async (req, res) => {
   try {
-    const messageId = req.params.id;
-    const newText = String(req.body.text || '').trim();
+    const result = await pool.query(
+      `SELECT *
+       FROM messages
+       WHERE id = $1
+         AND message_type = 'photo'
+         AND deleted_at IS NULL
+         AND (sender_id = $2 OR receiver_id = $2)`,
+      [req.params.id, req.user.id]
+    );
 
-    if (!newText) {
-      return res.status(400).json({
-        error: 'Message cannot be empty'
+    if (!result.rows.length) {
+      return res.status(404).json({ error: 'Photo not found' });
+    }
+
+    const photo = result.rows[0];
+
+    // Sender can preview their own sent photo.
+
+    if (photo.sender_id === req.user.id) {
+      return res.json({
+        mediaUrl: photo.media_url,
+        photoMode: photo.photo_mode
       });
     }
 
-    if (newText.length > 10000) {
+    if (photo.photo_mode === 'keep') {
+      return res.json({
+        mediaUrl: photo.media_url,
+        photoMode: 'keep'
+      });
+    }
+
+    if (
+      photo.photo_mode === 'view_once' &&
+      photo.viewed_at
+    ) {
+      return res.status(410).json({
+        error: 'This photo has already been viewed'
+      });
+    }
+
+    if (
+      photo.photo_mode === 'allow_replay' &&
+      photo.view_count >= 2
+    ) {
+      return res.status(410).json({
+        error: 'This photo has reached its replay limit'
+      });
+    }
+
+    const updated = await pool.query(
+      `UPDATE messages
+       SET
+         viewed_at = COALESCE(viewed_at, NOW()),
+         view_count = view_count + 1
+       WHERE id = $1
+         AND receiver_id = $2
+         AND deleted_at IS NULL
+         AND (
+           photo_mode = 'allow_replay'
+           OR (photo_mode = 'view_once' AND viewed_at IS NULL)
+         )
+         AND (
+           photo_mode <> 'allow_replay'
+           OR view_count < 2
+         )
+       RETURNING media_url, photo_mode, view_count`,
+      [req.params.id, req.user.id]
+    );
+
+    if (!updated.rows.length) {
+      return res.status(410).json({
+        error: 'This photo is no longer available'
+      });
+    }
+
+    const opened = updated.rows[0];
+
+    const notification = {
+      messageId: req.params.id,
+      viewCount: opened.view_count,
+      photoMode: opened.photo_mode
+    };
+
+    const original = {
+      sender_id: photo.sender_id,
+      receiver_id: photo.receiver_id
+    };
+
+    notifyMessageUsers(original, 'photo_viewed', notification);
+
+    res.json({
+      mediaUrl: opened.media_url,
+      photoMode: opened.photo_mode,
+      viewCount: opened.view_count
+    });
+  } catch (error) {
+    console.error('View photo error:', error.message);
+    res.status(500).json({ error: 'Could not open photo' });
+  }
+});
+
+
+// EDIT MESSAGE
+
+app.patch('/api/messages/:id', auth, async (req, res) => {
+  try {
+    const newText = String(req.body.text || '').trim();
+
+    if (!newText || newText.length > 10000) {
       return res.status(400).json({
-        error: 'Message is too long'
+        error: 'Message must contain 1 to 10000 characters'
       });
     }
 
     const result = await pool.query(
       `UPDATE messages
-       SET text = $1,
-           edited_at = NOW()
+       SET text = $1, edited_at = NOW()
        WHERE id = $2
          AND sender_id = $3
          AND deleted_at IS NULL
+         AND message_type = 'text'
        RETURNING
          id,
          sender_id AS "senderId",
@@ -664,7 +872,7 @@ app.patch('/api/messages/:id', auth, async (req, res) => {
          edited_at AS "editedAt",
          deleted_at AS "deletedAt",
          read_at AS "readAt"`,
-      [newText, messageId, req.user.id]
+      [newText, req.params.id, req.user.id]
     );
 
     if (!result.rows.length) {
@@ -684,38 +892,30 @@ app.patch('/api/messages/:id', auth, async (req, res) => {
       { message }
     );
 
-    res.json({
-      message
-    });
+    res.json({ message });
   } catch (error) {
     console.error('Edit message error:', error.message);
-
-    res.status(500).json({
-      error: 'Could not edit message'
-    });
+    res.status(500).json({ error: 'Could not edit message' });
   }
 });
 
-// DELETE OWN MESSAGE
-// Uses soft deletion so conversation history remains intact.
+
+// DELETE MESSAGE
 
 app.delete('/api/messages/:id', auth, async (req, res) => {
   try {
-    const messageId = req.params.id;
-
     const result = await pool.query(
       `UPDATE messages
-       SET text = 'This message was deleted',
-           deleted_at = NOW()
+       SET
+         text = 'This message was deleted',
+         deleted_at = NOW(),
+         media_url = NULL,
+         media_public_id = NULL
        WHERE id = $1
          AND sender_id = $2
          AND deleted_at IS NULL
-       RETURNING
-         id,
-         sender_id,
-         receiver_id,
-         deleted_at`,
-      [messageId, req.user.id]
+       RETURNING id, sender_id, receiver_id, deleted_at`,
+      [req.params.id, req.user.id]
     );
 
     if (!result.rows.length) {
@@ -728,37 +928,30 @@ app.delete('/api/messages/:id', auth, async (req, res) => {
 
     await pool.query(
       'DELETE FROM message_reactions WHERE message_id = $1',
-      [messageId]
+      [req.params.id]
     );
 
-    notifyMessageUsers(
-      message,
-      'message_deleted',
-      {
-        messageId,
-        deletedAt: message.deleted_at
-      }
-    );
+    notifyMessageUsers(message, 'message_deleted', {
+      messageId: req.params.id,
+      deletedAt: message.deleted_at
+    });
 
     res.json({
       success: true,
-      messageId,
+      messageId: req.params.id,
       deletedAt: message.deleted_at
     });
   } catch (error) {
     console.error('Delete message error:', error.message);
-
-    res.status(500).json({
-      error: 'Could not delete message'
-    });
+    res.status(500).json({ error: 'Could not delete message' });
   }
 });
 
-// ADD, CHANGE OR REMOVE A REACTION
+
+// REACTIONS
 
 app.post('/api/messages/:id/reaction', auth, async (req, res) => {
   try {
-    const messageId = req.params.id;
     const emoji = String(req.body.emoji || '').trim();
 
     if (!emoji || emoji.length > 32) {
@@ -773,29 +966,26 @@ app.post('/api/messages/:id/reaction', auth, async (req, res) => {
        WHERE id = $1
          AND deleted_at IS NULL
          AND (sender_id = $2 OR receiver_id = $2)`,
-      [messageId, req.user.id]
+      [req.params.id, req.user.id]
     );
 
     if (!messageResult.rows.length) {
-      return res.status(404).json({
-        error: 'Message not found'
-      });
+      return res.status(404).json({ error: 'Message not found' });
     }
 
     const message = messageResult.rows[0];
 
     const existing = await pool.query(
-      `SELECT emoji
-       FROM message_reactions
+      `SELECT emoji FROM message_reactions
        WHERE message_id = $1 AND user_id = $2`,
-      [messageId, req.user.id]
+      [req.params.id, req.user.id]
     );
 
     if (existing.rows.length && existing.rows[0].emoji === emoji) {
       await pool.query(
         `DELETE FROM message_reactions
          WHERE message_id = $1 AND user_id = $2`,
-        [messageId, req.user.id]
+        [req.params.id, req.user.id]
       );
     } else {
       await pool.query(
@@ -803,53 +993,38 @@ app.post('/api/messages/:id/reaction', auth, async (req, res) => {
          (message_id, user_id, emoji)
          VALUES ($1, $2, $3)
          ON CONFLICT (message_id, user_id)
-         DO UPDATE SET
-           emoji = EXCLUDED.emoji,
-           created_at = NOW()`,
-        [messageId, req.user.id, emoji]
+         DO UPDATE SET emoji = EXCLUDED.emoji, created_at = NOW()`,
+        [req.params.id, req.user.id, emoji]
       );
     }
 
     const reactionsResult = await pool.query(
-      `SELECT
-         user_id AS "userId",
-         emoji
-       FROM message_reactions
-       WHERE message_id = $1`,
-      [messageId]
+      `SELECT user_id AS "userId", emoji
+       FROM message_reactions WHERE message_id = $1`,
+      [req.params.id]
     );
 
-    const reactions = reactionsResult.rows;
-
-    notifyMessageUsers(
-      message,
-      'message_reaction',
-      {
-        messageId,
-        reactions
-      }
-    );
+    notifyMessageUsers(message, 'message_reaction', {
+      messageId: req.params.id,
+      reactions: reactionsResult.rows
+    });
 
     res.json({
       success: true,
-      messageId,
-      reactions
+      messageId: req.params.id,
+      reactions: reactionsResult.rows
     });
   } catch (error) {
     console.error('Reaction error:', error.message);
-
-    res.status(500).json({
-      error: 'Could not update reaction'
-    });
+    res.status(500).json({ error: 'Could not update reaction' });
   }
 });
 
-// MARK MESSAGES AS READ
+
+// READ RECEIPTS
 
 app.post('/api/messages/:other/read', auth, async (req, res) => {
   try {
-    const other = req.params.other;
-
     const result = await pool.query(
       `UPDATE messages
        SET read_at = NOW()
@@ -858,40 +1033,35 @@ app.post('/api/messages/:other/read', auth, async (req, res) => {
          AND read_at IS NULL
          AND deleted_at IS NULL
        RETURNING id`,
-      [other, req.user.id]
+      [req.params.other, req.user.id]
     );
 
     const messageIds = result.rows.map(row => row.id);
 
     if (messageIds.length) {
-      io.to(other).emit('messages_read', {
+      io.to(req.params.other).emit('messages_read', {
         readerId: req.user.id,
         messageIds
       });
     }
 
-    res.json({
-      success: true,
-      messageIds
-    });
+    res.json({ success: true, messageIds });
   } catch (error) {
     console.error('Read receipt error:', error.message);
-
     res.status(500).json({
       error: 'Could not mark messages as read'
     });
   }
 });
 
-// MOVIES LIST
+
+// MOVIES
 
 app.get('/api/movies', auth, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
-         id,
-         title,
-         url,
+         id, title, url,
          added_by AS "addedBy",
          thumbnail,
          created_at AS "createdAt"
@@ -900,19 +1070,12 @@ app.get('/api/movies', auth, async (req, res) => {
        LIMIT 1000`
     );
 
-    res.json({
-      movies: result.rows
-    });
+    res.json({ movies: result.rows });
   } catch (error) {
     console.error('Movies error:', error.message);
-
-    res.status(500).json({
-      error: 'Could not load movies'
-    });
+    res.status(500).json({ error: 'Could not load movies' });
   }
 });
-
-// ADD MOVIE LINK
 
 app.post('/api/movies', auth, async (req, res) => {
   try {
@@ -925,11 +1088,7 @@ app.post('/api/movies', auth, async (req, res) => {
       });
     }
 
-    const movie = await addMovie(
-      title,
-      url,
-      req.user.username
-    );
+    const movie = await addMovie(title, url, req.user.username);
 
     if (!movie) {
       return res.status(409).json({
@@ -937,35 +1096,28 @@ app.post('/api/movies', auth, async (req, res) => {
       });
     }
 
-    res.status(201).json({
-      movie
-    });
+    res.status(201).json({ movie });
   } catch (error) {
     console.error('Add movie route error:', error.message);
-
-    res.status(500).json({
-      error: 'Could not add movie'
-    });
+    res.status(500).json({ error: 'Could not add movie' });
   }
 });
 
-// TELEGRAM BOT STATUS
+
+// TELEGRAM STATUS
 
 app.get('/api/telegram/status', auth, (req, res) => {
-  res.json({
-    connected: Boolean(TELEGRAM_BOT_TOKEN)
-  });
+  res.json({ connected: Boolean(TELEGRAM_BOT_TOKEN) });
 });
 
-// TELEGRAM BOT LINK COLLECTION
+
+// TELEGRAM LINK COLLECTOR
 
 let telegramOffset = 0;
 let telegramStarted = false;
 
 async function telegramPoll() {
-  if (!TELEGRAM_BOT_TOKEN || telegramStarted) {
-    return;
-  }
+  if (!TELEGRAM_BOT_TOKEN || telegramStarted) return;
 
   telegramStarted = true;
 
@@ -979,10 +1131,7 @@ async function telegramPoll() {
     const webhookData = await webhookResponse.json();
 
     if (!webhookData.ok) {
-      console.error(
-        'Telegram webhook setup error:',
-        webhookData.description
-      );
+      console.error('Telegram webhook setup error:', webhookData.description);
     }
 
     console.log('Telegram link collector started');
@@ -998,7 +1147,6 @@ async function telegramPoll() {
 
         if (!data.ok) {
           console.error('Telegram error:', data.description);
-
           await new Promise(resolve => setTimeout(resolve, 5000));
           continue;
         }
@@ -1018,18 +1166,15 @@ async function telegramPoll() {
           const links = textContent.match(/https?:\/\/[^\s]+/g) || [];
 
           for (const link of links) {
-            const cleanLink = link.replace(/[),.!?]+$/, '');
-
             await addMovie(
               textContent || 'Movie link',
-              cleanLink,
+              link.replace(/[),.!?]+$/, ''),
               'Telegram'
             );
           }
         }
       } catch (error) {
         console.error('Telegram polling error:', error.message);
-
         await new Promise(resolve => setTimeout(resolve, 5000));
       }
     }
@@ -1039,7 +1184,8 @@ async function telegramPoll() {
   }
 }
 
-// SOCKET.IO AUTHENTICATION
+
+// SOCKET.IO AUTH
 
 io.use((socket, next) => {
   try {
@@ -1056,12 +1202,11 @@ io.use((socket, next) => {
   }
 });
 
-// SOCKET.IO CONNECTIONS
+
+// SOCKET CONNECTIONS
 
 io.on('connection', socket => {
   const userId = socket.user.id;
-
-  // Room names must remain the raw user IDs.
 
   socket.join(userId);
 
@@ -1071,12 +1216,7 @@ io.on('connection', socket => {
 
   onlineUsers.get(userId).add(socket.id);
 
-  console.log('User connected:', userId);
-
-  io.emit('user_status', {
-    userId,
-    online: true
-  });
+  io.emit('user_status', { userId, online: true });
 
   socket.on('disconnect', () => {
     const connections = onlineUsers.get(userId);
@@ -1086,36 +1226,28 @@ io.on('connection', socket => {
 
       if (connections.size === 0) {
         onlineUsers.delete(userId);
-
-        io.emit('user_status', {
-          userId,
-          online: false
-        });
+        io.emit('user_status', { userId, online: false });
       }
     }
-
-    console.log('User disconnected:', userId);
   });
 });
 
-// SERVE FRONTEND
+
+// FRONTEND
 
 app.use(express.static(path.join(root, 'dist')));
 
 app.get('*', (req, res, next) => {
-  if (req.path.startsWith('/api/')) {
-    return next();
-  }
+  if (req.path.startsWith('/api/')) return next();
 
   res.sendFile(
     path.join(root, 'dist', 'index.html'),
     error => {
-      if (error) {
-        res.status(404).send('Telegramx frontend not found');
-      }
+      if (error) res.status(404).send('Telegramx frontend not found');
     }
   );
 });
+
 
 // START SERVER
 
@@ -1130,6 +1262,12 @@ async function startServer() {
         telegramPoll();
       } else {
         console.log('Telegram bot token is not set');
+      }
+
+      if (cloudinaryReady()) {
+        console.log('Cloudinary photo upload is configured');
+      } else {
+        console.log('Cloudinary credentials are missing');
       }
     });
   } catch (error) {
