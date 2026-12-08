@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { io } from 'socket.io-client';
@@ -6,23 +7,28 @@ import './style.css';
 const API = '';
 
 function App() {
-  const [token, setToken] = useState(localStorage.getItem('tx_token') || '');
+  const [token, setToken] = useState(
+    localStorage.getItem('tx_token') || ''
+  );
+
   const [me, setMe] = useState(null);
   const [users, setUsers] = useState([]);
   const [selected, setSelected] = useState(null);
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [tab, setTab] = useState('Chats');
+
   const [movies, setMovies] = useState([]);
   const [movieUrl, setMovieUrl] = useState('');
   const [movieTitle, setMovieTitle] = useState('');
+
   const [authMode, setAuthMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
+
   const [error, setError] = useState('');
   const [replyTo, setReplyTo] = useState(null);
-  const [reactions, setReactions] = useState({});
   const [sending, setSending] = useState(false);
 
   const messagesEndRef = useRef(null);
@@ -32,12 +38,16 @@ function App() {
     selectedRef.current = selected;
   }, [selected]);
 
+  // API REQUEST HELPER
+
   async function request(path, options = {}) {
     const res = await fetch(API + path, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
-        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(token
+          ? { Authorization: 'Bearer ' + token }
+          : {}),
         ...(options.headers || {})
       }
     });
@@ -51,6 +61,8 @@ function App() {
     return data;
   }
 
+  // LOAD APPLICATION
+
   async function loadApp() {
     try {
       const data = await request('/api/me');
@@ -61,17 +73,22 @@ function App() {
         request('/api/movies')
       ]);
 
-      setUsers(u.users);
-      setMovies(m.movies);
+      setUsers(u.users || []);
+      setMovies(m.movies || []);
     } catch (e) {
-      setToken('');
       localStorage.removeItem('tx_token');
+      setToken('');
+      setMe(null);
     }
   }
 
   useEffect(() => {
-    if (token) loadApp();
+    if (token) {
+      loadApp();
+    }
   }, [token]);
+
+  // REFRESH MOVIES
 
   useEffect(() => {
     if (!token || tab !== 'Movies') return;
@@ -79,40 +96,145 @@ function App() {
     const timer = setInterval(async () => {
       try {
         const d = await request('/api/movies');
-        setMovies(d.movies);
+        setMovies(d.movies || []);
       } catch {}
     }, 10000);
 
     return () => clearInterval(timer);
   }, [token, tab]);
 
-  // Connect once per logged-in user.
-  // Switching chats no longer reconnects the socket.
-  useEffect(() => {
-    if (!token || !me) return;
+  // MARK CONVERSATION AS READ
 
-    const s = io({
+  async function markConversationRead(userId) {
+    try {
+      const d = await request(
+        '/api/messages/' + encodeURIComponent(userId) + '/read',
+        { method: 'POST' }
+      );
+
+      const readIds = new Set(
+        (d.messageIds || []).map(String)
+      );
+
+      if (readIds.size) {
+        setMessages(old =>
+          old.map(m =>
+            readIds.has(String(m.id))
+              ? { ...m, readAt: new Date().toISOString() }
+              : m
+          )
+        );
+      }
+    } catch (e) {
+      console.error('Read receipt error:', e.message);
+    }
+  }
+
+  // REAL-TIME SOCKET CONNECTION
+
+  useEffect(() => {
+    if (!token || !me?.id) return;
+
+    const socket = io({
       auth: { token }
     });
 
-    s.on('new_message', msg => {
+    // Incoming messages
+
+    socket.on('new_message', msg => {
       const current = selectedRef.current;
 
+      if (!current) return;
+
+      const senderId = String(
+        msg.senderId ?? msg.sender_id
+      );
+
+      const receiverId = String(
+        msg.receiverId ?? msg.receiver_id
+      );
+
       if (
-        current &&
-        String(msg.senderId ?? msg.sender_id) === String(current.id) &&
-        String(msg.receiverId ?? msg.receiver_id) === String(me.id)
+        senderId === String(current.id) &&
+        receiverId === String(me.id)
       ) {
         setMessages(old => {
           if (old.some(m => String(m.id) === String(msg.id))) {
             return old;
           }
+
           return [...old, msg];
         });
+
+        // Automatically mark incoming messages as read.
+        markConversationRead(current.id);
       }
     });
 
-    s.on('user_status', status => {
+    // Edited messages
+
+    socket.on('message_updated', data => {
+      const updated = data.message;
+
+      if (!updated) return;
+
+      setMessages(old =>
+        old.map(m =>
+          String(m.id) === String(updated.id)
+            ? { ...m, ...updated }
+            : m
+        )
+      );
+    });
+
+    // Deleted messages
+
+    socket.on('message_deleted', data => {
+      setMessages(old =>
+        old.map(m =>
+          String(m.id) === String(data.messageId)
+            ? {
+                ...m,
+                text: 'This message was deleted',
+                deletedAt: data.deletedAt,
+                reactions: []
+              }
+            : m
+        )
+      );
+    });
+
+    // Updated reactions
+
+    socket.on('message_reaction', data => {
+      setMessages(old =>
+        old.map(m =>
+          String(m.id) === String(data.messageId)
+            ? { ...m, reactions: data.reactions || [] }
+            : m
+        )
+      );
+    });
+
+    // Read receipts
+
+    socket.on('messages_read', data => {
+      const readIds = new Set(
+        (data.messageIds || []).map(String)
+      );
+
+      setMessages(old =>
+        old.map(m =>
+          readIds.has(String(m.id))
+            ? { ...m, readAt: new Date().toISOString() }
+            : m
+        )
+      );
+    });
+
+    // Online and offline status
+
+    socket.on('user_status', status => {
       setUsers(old =>
         old.map(user =>
           String(user.id) === String(status.userId)
@@ -128,16 +250,21 @@ function App() {
       );
     });
 
-    return () => s.disconnect();
+    return () => {
+      socket.disconnect();
+    };
   }, [token, me?.id]);
 
-  // Scroll to the latest message.
+  // AUTO SCROLL
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
       behavior: 'smooth',
       block: 'end'
     });
   }, [messages]);
+
+  // LOGIN AND REGISTRATION
 
   async function authenticate(e) {
     e.preventDefault();
@@ -146,7 +273,11 @@ function App() {
     try {
       const data = await request('/api/' + authMode, {
         method: 'POST',
-        body: JSON.stringify({ email, password, username })
+        body: JSON.stringify({
+          email,
+          password,
+          username
+        })
       });
 
       localStorage.setItem('tx_token', data.token);
@@ -156,21 +287,36 @@ function App() {
     }
   }
 
+  // OPEN CHAT
+
   async function openChat(user) {
     setSelected(user);
     selectedRef.current = user;
+
     setReplyTo(null);
-    setReactions({});
     setMessages([]);
     setError('');
 
     try {
-      const d = await request('/api/messages/' + user.id);
-      setMessages(d.messages);
+      const d = await request(
+        '/api/messages/' + encodeURIComponent(user.id)
+      );
+
+      if (
+        String(selectedRef.current?.id) !== String(user.id)
+      ) {
+        return;
+      }
+
+      setMessages(d.messages || []);
+
+      await markConversationRead(user.id);
     } catch (e) {
       setError(e.message);
     }
   }
+
+  // SEND MESSAGE
 
   async function sendMessage(e) {
     e.preventDefault();
@@ -179,8 +325,6 @@ function App() {
 
     const originalText = text.trim();
 
-    // Store the reply quotation in the message text so it
-    // remains visible even after reloading the conversation.
     const messageText = replyTo
       ? '↪ ' + replyTo.text + '\n' + originalText
       : originalText;
@@ -197,9 +341,14 @@ function App() {
       });
 
       setMessages(old => {
-        if (old.some(m => String(m.id) === String(d.message.id))) {
+        if (
+          old.some(m =>
+            String(m.id) === String(d.message.id)
+          )
+        ) {
           return old;
         }
+
         return [...old, d.message];
       });
 
@@ -212,27 +361,131 @@ function App() {
     }
   }
 
-  function addReaction(messageId, emoji) {
-    const id = String(messageId);
+  // EDIT MESSAGE
 
-    setReactions(old => ({
-      ...old,
-      [id]: old[id] === emoji ? null : emoji
-    }));
+  async function editMessage(message) {
+    if (message.deletedAt || message.deleted_at) return;
+
+    const newText = window.prompt(
+      'Edit your message:',
+      message.text
+    );
+
+    if (newText === null) return;
+
+    if (!newText.trim()) {
+      setError('Message cannot be empty.');
+      return;
+    }
+
+    try {
+      const d = await request(
+        '/api/messages/' + encodeURIComponent(message.id),
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            text: newText.trim()
+          })
+        }
+      );
+
+      setMessages(old =>
+        old.map(m =>
+          String(m.id) === String(message.id)
+            ? { ...m, ...d.message }
+            : m
+        )
+      );
+    } catch (e) {
+      setError(e.message);
+    }
   }
+
+  // DELETE MESSAGE
+
+  async function deleteMessage(message) {
+    if (message.deletedAt || message.deleted_at) return;
+
+    if (!window.confirm('Delete this message?')) return;
+
+    try {
+      await request(
+        '/api/messages/' + encodeURIComponent(message.id),
+        { method: 'DELETE' }
+      );
+
+      setMessages(old =>
+        old.map(m =>
+          String(m.id) === String(message.id)
+            ? {
+                ...m,
+                text: 'This message was deleted',
+                deletedAt: new Date().toISOString(),
+                reactions: []
+              }
+            : m
+        )
+      );
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  // PERSISTENT MESSAGE REACTIONS
+
+  async function addReaction(message, emoji) {
+    if (message.deletedAt || message.deleted_at) return;
+
+    try {
+      const d = await request(
+        '/api/messages/' +
+        encodeURIComponent(message.id) +
+        '/reaction',
+        {
+          method: 'POST',
+          body: JSON.stringify({ emoji })
+        }
+      );
+
+      setMessages(old =>
+        old.map(m =>
+          String(m.id) === String(message.id)
+            ? { ...m, reactions: d.reactions || [] }
+            : m
+        )
+      );
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  // COPY MESSAGE
 
   async function copyMessage(message) {
     try {
-      await navigator.clipboard.writeText(message.text || '');
+      await navigator.clipboard.writeText(
+        message.text || ''
+      );
     } catch {
       setError('Could not copy this message.');
     }
   }
 
+  // MESSAGE HELPERS
+
   function messageIsMine(m) {
     return (
-      String(m.senderId ?? m.sender_id ?? m.from) === String(me.id)
+      String(m.senderId ?? m.sender_id ?? m.from) ===
+      String(me?.id)
     );
+  }
+
+  function isDeleted(m) {
+    return Boolean(m.deletedAt || m.deleted_at);
+  }
+
+  function isRead(m) {
+    return Boolean(m.readAt || m.read_at);
   }
 
   function messageTime(m) {
@@ -245,6 +498,14 @@ function App() {
       minute: '2-digit'
     });
   }
+
+  function messageReactions(m) {
+    return Array.isArray(m.reactions)
+      ? m.reactions
+      : [];
+  }
+
+  // ADD MOVIE
 
   async function addMovie(e) {
     e.preventDefault();
@@ -259,6 +520,7 @@ function App() {
       });
 
       setMovies(old => [d.movie, ...old]);
+
       setMovieTitle('');
       setMovieUrl('');
     } catch (e) {
@@ -266,18 +528,28 @@ function App() {
     }
   }
 
+  // LOGOUT
+
   function logout() {
     localStorage.removeItem('tx_token');
+
     setToken('');
     setMe(null);
     setSelected(null);
+    selectedRef.current = null;
     setMessages([]);
+    setUsers([]);
+    setMovies([]);
+    setReplyTo(null);
   }
+
+  // AUTH SCREEN
 
   if (!token || !me) {
     return (
       <main className="auth">
         <div className="brand">✦ Telegramx</div>
+
         <p className="muted">
           Messages, people and shared movie links.
         </p>
@@ -317,17 +589,22 @@ function App() {
 
           {error && <p className="error">{error}</p>}
 
-          <button>
-            {authMode === 'login' ? 'Log in' : 'Create account'}
+          <button type="submit">
+            {authMode === 'login'
+              ? 'Log in'
+              : 'Create account'}
           </button>
 
           <p
             className="switch"
-            onClick={() =>
+            onClick={() => {
+              setError('');
               setAuthMode(
-                authMode === 'login' ? 'register' : 'login'
-              )
-            }
+                authMode === 'login'
+                  ? 'register'
+                  : 'login'
+              );
+            }}
           >
             {authMode === 'login'
               ? 'New here? Create an account'
@@ -337,6 +614,8 @@ function App() {
       </main>
     );
   }
+
+  // MAIN APPLICATION
 
   return (
     <div className="app instagram-app">
@@ -360,6 +639,7 @@ function App() {
               setTab(t);
               setSelected(null);
               selectedRef.current = null;
+              setReplyTo(null);
             }}
             key={t}
           >
@@ -369,15 +649,26 @@ function App() {
       </nav>
 
       {error && (
-        <div className="notice" onClick={() => setError('')}>
+        <div
+          className="notice"
+          onClick={() => setError('')}
+        >
           {error} ×
         </div>
       )}
 
+      {/* CHATS */}
+
       {tab === 'Chats' && (
         <section className="chat-layout">
 
-          <aside className={`inbox-panel ${selected ? 'inbox-hidden' : ''}`}>
+          {/* INBOX */}
+
+          <aside
+            className={`inbox-panel ${
+              selected ? 'inbox-hidden' : ''
+            }`}
+          >
             <div className="inbox-heading">
               <h2>{me.username}</h2>
               <span>✎</span>
@@ -385,24 +676,35 @@ function App() {
 
             <h3>MESSAGES</h3>
 
-            {users.filter(u => u.id !== me.id).length === 0 && (
+            {users.length === 0 && (
               <p className="empty">No contacts yet.</p>
             )}
 
-            {users.filter(u => u.id !== me.id).map(u => (
+            {users.map(u => (
               <button
-                className={`chat-user ${selected?.id === u.id ? 'chosen' : ''}`}
+                className={`chat-user ${
+                  selected?.id === u.id ? 'chosen' : ''
+                }`}
                 key={u.id}
                 onClick={() => openChat(u)}
               >
-                <span className={`avatar ${u.online ? 'is-online' : ''}`}>
+                <span
+                  className={`avatar ${
+                    u.online ? 'is-online' : ''
+                  }`}
+                >
                   {u.profilePhoto ? (
-                    <img src={u.profilePhoto} alt={u.username} />
+                    <img
+                      src={u.profilePhoto}
+                      alt={u.username}
+                    />
                   ) : (
                     u.username[0]?.toUpperCase()
                   )}
 
-                  {u.online && <i className="online-dot"></i>}
+                  {u.online && (
+                    <i className="online-dot"></i>
+                  )}
                 </span>
 
                 <span className="chat-user-info">
@@ -415,16 +717,25 @@ function App() {
             ))}
           </aside>
 
-          <section className={`conversation-panel ${selected ? 'conversation-open' : ''}`}>
+          {/* CONVERSATION */}
+
+          <section
+            className={`conversation-panel ${
+              selected ? 'conversation-open' : ''
+            }`}
+          >
 
             {selected ? (
               <>
+
                 <div className="conversation-header">
+
                   <button
                     className="back-button"
                     onClick={() => {
                       setSelected(null);
                       selectedRef.current = null;
+                      setReplyTo(null);
                     }}
                   >
                     ‹
@@ -432,31 +743,40 @@ function App() {
 
                   <span className="avatar">
                     {selected.profilePhoto ? (
-                      <img src={selected.profilePhoto} alt={selected.username} />
+                      <img
+                        src={selected.profilePhoto}
+                        alt={selected.username}
+                      />
                     ) : (
                       selected.username[0]?.toUpperCase()
                     )}
-                    {selected.online && <i className="online-dot"></i>}
+
+                    {selected.online && (
+                      <i className="online-dot"></i>
+                    )}
                   </span>
 
                   <div className="conversation-user">
                     <b>{selected.username}</b>
                     <small>
-                      {selected.online ? '● Active now' : 'Offline'}
+                      {selected.online
+                        ? '● Active now'
+                        : 'Offline'}
                     </small>
                   </div>
 
                   <div className="header-actions">
                     <button
                       className="icon-button"
-                      title="Voice call (coming soon)"
+                      title="Voice call coming soon"
                       disabled
                     >
                       ☎
                     </button>
+
                     <button
                       className="icon-button"
-                      title="Video call (coming soon)"
+                      title="Video call coming soon"
                       disabled
                     >
                       ▣
@@ -464,26 +784,47 @@ function App() {
                   </div>
                 </div>
 
+                {/* MESSAGE HISTORY */}
+
                 <div className="messages">
+
                   {messages.length === 0 && (
                     <div className="empty-chat">
                       <span className="avatar large-avatar">
                         {selected.username[0]?.toUpperCase()}
                       </span>
+
                       <h3>{selected.username}</h3>
-                      <p>Start a conversation on Telegramx.</p>
+
+                      <p>
+                        Start a conversation on Telegramx.
+                      </p>
                     </div>
                   )}
 
                   {messages.map((m, index) => {
                     const mine = messageIsMine(m);
+                    const deleted = isDeleted(m);
                     const id = m.id ?? index;
+                    const reactionsForMessage =
+                      messageReactions(m);
+
+                    const myReaction =
+                      reactionsForMessage.find(
+                        r => String(r.userId ?? r.user_id) ===
+                          String(me.id)
+                      );
 
                     return (
                       <div
-                        className={`message-row ${mine ? 'message-right' : 'message-left'}`}
+                        className={`message-row ${
+                          mine
+                            ? 'message-right'
+                            : 'message-left'
+                        }`}
                         key={id}
                       >
+
                         {!mine && (
                           <span className="message-avatar">
                             {selected.username[0]?.toUpperCase()}
@@ -491,56 +832,132 @@ function App() {
                         )}
 
                         <div className="message-content">
-                          <div className={`bubble ${mine ? 'mine' : 'theirs'}`}>
-                            <div className="bubble-text">{m.text}</div>
+
+                          <div
+                            className={`bubble ${
+                              mine ? 'mine' : 'theirs'
+                            }`}
+                          >
+
+                            <div className="bubble-text">
+                              {m.text}
+                            </div>
 
                             <div className="bubble-footer">
-                              <small>{messageTime(m)}</small>
+                              <small>
+                                {messageTime(m)}
+                              </small>
+
+                              {mine && !deleted && (
+                                <small className="read-status">
+                                  {isRead(m)
+                                    ? 'Seen'
+                                    : 'Sent'}
+                                </small>
+                              )}
+
+                              {m.editedAt && (
+                                <small>Edited</small>
+                              )}
                             </div>
                           </div>
 
-                          <div className="message-tools">
-                            <button
-                              onClick={() => setReplyTo(m)}
-                              title="Reply"
-                            >
-                              ↩
-                            </button>
+                          {/* MESSAGE ACTIONS */}
 
-                            <button
-                              onClick={() => addReaction(id, '❤️')}
-                              title="React"
-                            >
-                              ❤️
-                            </button>
+                          {!deleted && (
+                            <div className="message-tools">
 
-                            <button
-                              onClick={() => addReaction(id, '😂')}
-                              title="Laugh"
-                            >
-                              😂
-                            </button>
+                              <button
+                                onClick={() => setReplyTo(m)}
+                                title="Reply"
+                              >
+                                ↩
+                              </button>
 
-                            <button
-                              onClick={() => copyMessage(m)}
-                              title="Copy message"
-                            >
-                              ⧉
-                            </button>
-                          </div>
+                              <button
+                                onClick={() =>
+                                  addReaction(m, '❤️')
+                                }
+                                title="React with heart"
+                                className={
+                                  myReaction?.emoji === '❤️'
+                                    ? 'reaction-selected'
+                                    : ''
+                                }
+                              >
+                                ❤️
+                              </button>
 
-                          {reactions[String(id)] && (
-                            <div className="reaction-display">
-                              {reactions[String(id)]}
+                              <button
+                                onClick={() =>
+                                  addReaction(m, '😂')
+                                }
+                                title="React with laugh"
+                                className={
+                                  myReaction?.emoji === '😂'
+                                    ? 'reaction-selected'
+                                    : ''
+                                }
+                              >
+                                😂
+                              </button>
+
+                              <button
+                                onClick={() => copyMessage(m)}
+                                title="Copy message"
+                              >
+                                ⧉
+                              </button>
+
+                              {mine && (
+                                <>
+                                  <button
+                                    onClick={() =>
+                                      editMessage(m)
+                                    }
+                                    title="Edit message"
+                                  >
+                                    ✎
+                                  </button>
+
+                                  <button
+                                    onClick={() =>
+                                      deleteMessage(m)
+                                    }
+                                    title="Delete message"
+                                  >
+                                    🗑
+                                  </button>
+                                </>
+                              )}
+
                             </div>
                           )}
+
+                          {/* SAVED REACTIONS */}
+
+                          {reactionsForMessage.length > 0 && (
+                            <div className="reaction-display">
+                              {reactionsForMessage.map(
+                                (r, i) => (
+                                  <span key={i}>
+                                    {r.emoji}
+                                  </span>
+                                )
+                              )}
+                            </div>
+                          )}
+
                         </div>
                       </div>
                     );
                   })}
 
                   <div ref={messagesEndRef} />
+
                 </div>
+
+                {/* REPLY PREVIEW */}
 
                 {replyTo && (
                   <div className="reply-preview">
@@ -549,17 +966,28 @@ function App() {
                       <small>{replyTo.text}</small>
                     </div>
 
-                    <button onClick={() => setReplyTo(null)}>
+                    <button
+                      type="button"
+                      onClick={() => setReplyTo(null)}
+                    >
                       ×
                     </button>
                   </div>
                 )}
 
-                <form onSubmit={sendMessage} className="composer">
+                {/* MESSAGE COMPOSER */}
+
+                <form
+                  onSubmit={sendMessage}
+                  className="composer"
+                >
+
                   <button
                     type="button"
                     className="composer-icon"
-                    onClick={() => setText(old => old + ' 😊')}
+                    onClick={() =>
+                      setText(old => old + ' 😊')
+                    }
                     title="Add emoji"
                   >
                     ☺
@@ -573,35 +1001,50 @@ function App() {
                   />
 
                   {text.trim() ? (
-                    <button type="submit" disabled={sending}>
+                    <button
+                      type="submit"
+                      disabled={sending}
+                    >
                       {sending ? '...' : 'Send'}
                     </button>
                   ) : (
-                    <span className="composer-hint">✦</span>
+                    <span className="composer-hint">
+                      ✦
+                    </span>
                   )}
+
                 </form>
+
               </>
             ) : (
+
               <div className="empty-inbox">
                 <div className="send-icon">➤</div>
                 <h2>Your messages</h2>
                 <p>Select a person to start chatting.</p>
               </div>
+
             )}
 
           </section>
         </section>
       )}
 
+      {/* MOVIES HUB */}
+
       {tab === 'Movies' && (
         <section className="panel page">
+
           <h2>Movie link hub</h2>
 
           <p className="muted">
             Shared movie links collected by your Telegramx bot.
           </p>
 
-          <form className="movieform" onSubmit={addMovie}>
+          <form
+            className="movieform"
+            onSubmit={addMovie}
+          >
             <input
               placeholder="Movie title"
               value={movieTitle}
@@ -616,11 +1059,12 @@ function App() {
               required
             />
 
-            <button>Add link</button>
+            <button type="submit">Add link</button>
           </form>
 
           {movies.map(m => (
             <article className="movie" key={m.id}>
+
               {m.thumbnail && (
                 <a
                   className="movie-thumb"
@@ -628,27 +1072,40 @@ function App() {
                   target="_blank"
                   rel="noreferrer"
                 >
-                  <img src={m.thumbnail} alt={m.title || 'Video thumbnail'} loading="lazy" />
+                  <img
+                    src={m.thumbnail}
+                    alt={m.title || 'Video thumbnail'}
+                    loading="lazy"
+                  />
                 </a>
               )}
 
               <div className="movie-info">
                 <b>{m.title || 'Shared movie link'}</b>
                 <small>{m.addedBy || 'Telegramx'}</small>
-                <a href={m.url} target="_blank" rel="noreferrer">
+
+                <a
+                  href={m.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
                   Open original link ↗
                 </a>
               </div>
+
             </article>
           ))}
+
         </section>
       )}
+
+      {/* CONTACTS */}
 
       {tab === 'Contacts' && (
         <section className="panel page">
           <h2>People</h2>
 
-          {users.filter(u => u.id !== me.id).map(u => (
+          {users.map(u => (
             <p key={u.id}>
               ● {u.username} <small>{u.email}</small>
             </p>
@@ -656,15 +1113,28 @@ function App() {
         </section>
       )}
 
+      {/* SETTINGS */}
+
       {tab === 'Settings' && (
         <section className="panel page">
+
           <h2>Settings</h2>
-          <p>Signed in as <b>{me.username}</b></p>
-          <p>{me.email}</p>
-          <button onClick={logout}>Log out</button>
-          <p className="muted">
-            Telegramx starter app. Messages are not end-to-end encrypted.
+
+          <p>
+            Signed in as <b>{me.username}</b>
           </p>
+
+          <p>{me.email}</p>
+
+          <button onClick={logout}>
+            Log out
+          </button>
+
+          <p className="muted">
+            Telegramx starter app. Messages are not
+            end-to-end encrypted.
+          </p>
+
         </section>
       )}
 
@@ -672,4 +1142,6 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(
+  document.getElementById('root')
+).render(<App />);
