@@ -1109,77 +1109,147 @@ app.get('/api/telegram/status', auth, (req, res) => {
   res.json({ connected: Boolean(TELEGRAM_BOT_TOKEN) });
 });
 
-
 // TELEGRAM LINK COLLECTOR
 
 let telegramOffset = 0;
 let telegramStarted = false;
+
+const telegramSleep = (ms) =>
+  new Promise(resolve => setTimeout(resolve, ms));
+
+async function telegramRequest(method, params = {}, timeout = 15000) {
+  const api = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}`;
+
+  const query = new URLSearchParams(params).toString();
+
+  const response = await fetch(
+    `${api}/${method}?${query}`,
+    {
+      signal: AbortSignal.timeout(timeout)
+    }
+  );
+
+  const responseText = await response.text();
+
+  let data;
+
+  try {
+    data = JSON.parse(responseText);
+  } catch {
+    throw new Error(
+      `Telegram returned invalid JSON. HTTP ${response.status}`
+    );
+  }
+
+  if (!response.ok || !data.ok) {
+    throw new Error(
+      `Telegram API ${method} failed: ${
+        data.description || response.status
+      }`
+    );
+  }
+
+  return data;
+}
 
 async function telegramPoll() {
   if (!TELEGRAM_BOT_TOKEN || telegramStarted) return;
 
   telegramStarted = true;
 
-  const api = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}`;
+  console.log('Starting Telegram link collector...');
 
-  try {
-    const webhookResponse = await fetch(
-      `${api}/deleteWebhook?drop_pending_updates=false`
-    );
+  let retryDelay = 5000;
 
-    const webhookData = await webhookResponse.json();
+  // Connect to Telegram and remove any existing webhook.
+  while (true) {
+    try {
+      await telegramRequest(
+        'deleteWebhook',
+        { drop_pending_updates: 'false' },
+        15000
+      );
 
-    if (!webhookData.ok) {
-      console.error('Telegram webhook setup error:', webhookData.description);
+      console.log('Telegram webhook cleared successfully');
+      break;
+
+    } catch (error) {
+      console.error('Telegram startup connection failed:', {
+        message: error.message,
+        cause: error.cause?.message,
+        code: error.cause?.code
+      });
+
+      await telegramSleep(retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 30000);
     }
+  }
 
-    console.log('Telegram link collector started');
+  console.log('Telegram link collector started');
 
-    while (true) {
-      try {
-        const response = await fetch(
-          `${api}/getUpdates?offset=${telegramOffset}&timeout=30`,
-          { signal: AbortSignal.timeout(40000) }
-        );
+  retryDelay = 5000;
 
-        const data = await response.json();
+  // Keep collecting messages.
+  while (true) {
+    try {
+      const data = await telegramRequest(
+        'getUpdates',
+        {
+          offset: String(telegramOffset),
+          timeout: '25'
+        },
+        40000
+      );
 
-        if (!data.ok) {
-          console.error('Telegram error:', data.description);
-          await new Promise(resolve => setTimeout(resolve, 5000));
-          continue;
-        }
+      retryDelay = 5000;
 
-        for (const update of data.result || []) {
-          telegramOffset = update.update_id + 1;
+      for (const update of data.result || []) {
+        telegramOffset = update.update_id + 1;
 
-          const message =
-            update.message ||
-            update.channel_post ||
-            update.edited_message ||
-            update.edited_channel_post;
+        const message =
+          update.message ||
+          update.channel_post ||
+          update.edited_message ||
+          update.edited_channel_post;
 
-          if (!message) continue;
+        if (!message) continue;
 
-          const textContent = message.text || message.caption || '';
-          const links = textContent.match(/https?:\/\/[^\s]+/g) || [];
+        const textContent =
+          message.text ||
+          message.caption ||
+          '';
 
-          for (const link of links) {
+        const links =
+          textContent.match(/https?:\/\/[^\s]+/g) || [];
+
+        for (const link of links) {
+          const cleanLink = link.replace(/[),.!?]+$/, '');
+
+          try {
             await addMovie(
               textContent || 'Movie link',
-              link.replace(/[),.!?]+$/, ''),
+              cleanLink,
               'Telegram'
             );
+
+            console.log('Telegram movie link collected');
+
+          } catch (error) {
+            console.error('Movie saving error:', error.message);
           }
         }
-      } catch (error) {
-        console.error('Telegram polling error:', error.message);
-        await new Promise(resolve => setTimeout(resolve, 5000));
       }
+
+    } catch (error) {
+      console.error('Telegram polling connection error:', {
+        message: error.message,
+        cause: error.cause?.message,
+        code: error.cause?.code
+      });
+
+      await telegramSleep(retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 30000);
     }
-  } catch (error) {
-    console.error('Telegram startup error:', error.message);
-    telegramStarted = false;
   }
 }
 
