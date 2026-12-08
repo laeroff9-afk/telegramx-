@@ -136,6 +136,13 @@ async function initDatabase() {
       END IF;
     END $$;
   `);
+  
+  await pool.query(`
+  ALTER TABLE messages
+  ALTER COLUMN created_at SET DEFAULT NOW()
+`);
+  
+  // ADVANCED MESSAGE FEATURES
 
   await pool.query(`
     ALTER TABLE messages
