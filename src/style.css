@@ -505,6 +505,9 @@ nav button.active {
   overflow: visible;
   flex-shrink: 0;
 } 
+/* =====================================
+   TELEGRAMX INSTAGRAM CHAT UPGRADE
+===================================== */
 
 .chat-layout {
   min-height: 72vh;
