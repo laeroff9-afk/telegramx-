@@ -21,7 +21,16 @@ function App() {
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
   const [error, setError] = useState('');
-  const [socket, setSocket] = useState(null);
+  const [replyTo, setReplyTo] = useState(null);
+  const [reactions, setReactions] = useState({});
+  const [sending, setSending] = useState(false);
+
+  const messagesEndRef = useRef(null);
+  const selectedRef = useRef(null);
+
+  useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
 
   async function request(path, options = {}) {
     const res = await fetch(API + path, {
@@ -35,7 +44,10 @@ function App() {
 
     const data = await res.json().catch(() => ({}));
 
-    if (!res.ok) throw new Error(data.error || 'Request failed');
+    if (!res.ok) {
+      throw new Error(data.error || 'Request failed');
+    }
+
     return data;
   }
 
@@ -74,48 +86,58 @@ function App() {
     return () => clearInterval(timer);
   }, [token, tab]);
 
-useEffect(() => {
-  if (!token || !me) return;
+  // Connect once per logged-in user.
+  // Switching chats no longer reconnects the socket.
+  useEffect(() => {
+    if (!token || !me) return;
 
-  const s = io({ auth: { token } });
+    const s = io({
+      auth: { token }
+    });
 
-  // Receive new private messages
-  s.on('new_message', msg => {
-    if (
-      selected &&
-      msg.senderId === selected.id &&
-      msg.receiverId === me.id
-    ) {
-      setMessages(old => {
-        if (old.some(m => m.id === msg.id)) return old;
-        return [...old, msg];
-      });
-    }
-  });
+    s.on('new_message', msg => {
+      const current = selectedRef.current;
 
-  // Update contacts when someone comes online or goes offline
-  s.on('user_status', status => {
-    setUsers(old =>
-      old.map(user =>
-        user.id === status.userId
-          ? { ...user, online: status.online }
-          : user
-      )
-    );
+      if (
+        current &&
+        String(msg.senderId ?? msg.sender_id) === String(current.id) &&
+        String(msg.receiverId ?? msg.receiver_id) === String(me.id)
+      ) {
+        setMessages(old => {
+          if (old.some(m => String(m.id) === String(msg.id))) {
+            return old;
+          }
+          return [...old, msg];
+        });
+      }
+    });
 
-    setSelected(old =>
-      old && old.id === status.userId
-        ? { ...old, online: status.online }
-        : old
-    );
-  });
+    s.on('user_status', status => {
+      setUsers(old =>
+        old.map(user =>
+          String(user.id) === String(status.userId)
+            ? { ...user, online: status.online }
+            : user
+        )
+      );
 
-  setSocket(s);
+      setSelected(old =>
+        old && String(old.id) === String(status.userId)
+          ? { ...old, online: status.online }
+          : old
+      );
+    });
 
-  return () => {
-    s.disconnect();
-  };
-}, [token, me?.id, selected?.id]);
+    return () => s.disconnect();
+  }, [token, me?.id]);
+
+  // Scroll to the latest message.
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'end'
+    });
+  }, [messages]);
 
   async function authenticate(e) {
     e.preventDefault();
@@ -136,6 +158,10 @@ useEffect(() => {
 
   async function openChat(user) {
     setSelected(user);
+    selectedRef.current = user;
+    setReplyTo(null);
+    setReactions({});
+    setMessages([]);
     setError('');
 
     try {
@@ -149,22 +175,75 @@ useEffect(() => {
   async function sendMessage(e) {
     e.preventDefault();
 
-    if (!text.trim() || !selected) return;
+    if (!text.trim() || !selected || sending) return;
+
+    const originalText = text.trim();
+
+    // Store the reply quotation in the message text so it
+    // remains visible even after reloading the conversation.
+    const messageText = replyTo
+      ? '↪ ' + replyTo.text + '\n' + originalText
+      : originalText;
+
+    setSending(true);
 
     try {
       const d = await request('/api/messages', {
         method: 'POST',
         body: JSON.stringify({
           receiverId: selected.id,
-          text
+          text: messageText
         })
       });
 
-      setMessages(old => [...old, d.message]);
+      setMessages(old => {
+        if (old.some(m => String(m.id) === String(d.message.id))) {
+          return old;
+        }
+        return [...old, d.message];
+      });
+
       setText('');
+      setReplyTo(null);
     } catch (e) {
       setError(e.message);
+    } finally {
+      setSending(false);
     }
+  }
+
+  function addReaction(messageId, emoji) {
+    const id = String(messageId);
+
+    setReactions(old => ({
+      ...old,
+      [id]: old[id] === emoji ? null : emoji
+    }));
+  }
+
+  async function copyMessage(message) {
+    try {
+      await navigator.clipboard.writeText(message.text || '');
+    } catch {
+      setError('Could not copy this message.');
+    }
+  }
+
+  function messageIsMine(m) {
+    return (
+      String(m.senderId ?? m.sender_id ?? m.from) === String(me.id)
+    );
+  }
+
+  function messageTime(m) {
+    const date = m.createdAt || m.created_at;
+
+    if (!date) return '';
+
+    return new Date(date).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit'
+    });
   }
 
   async function addMovie(e) {
@@ -192,32 +271,23 @@ useEffect(() => {
     setToken('');
     setMe(null);
     setSelected(null);
-  }
-
-  function messageIsMine(m) {
-  return (
-    m.senderId === me.id ||
-    m.sender_id === me.id ||
-    m.from === me.id
-  );
-  }
-
-  function messageTime(m) {
-    const date = m.createdAt || m.created_at;
-    return date ? new Date(date).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit'
-    }) : '';
+    setMessages([]);
   }
 
   if (!token || !me) {
     return (
       <main className="auth">
         <div className="brand">✦ Telegramx</div>
-        <p className="muted">Messages, people and shared movie links.</p>
+        <p className="muted">
+          Messages, people and shared movie links.
+        </p>
 
         <form onSubmit={authenticate} className="panel">
-          <h2>{authMode === 'login' ? 'Welcome back' : 'Create your account'}</h2>
+          <h2>
+            {authMode === 'login'
+              ? 'Welcome back'
+              : 'Create your account'}
+          </h2>
 
           {authMode === 'register' && (
             <input
@@ -253,7 +323,11 @@ useEffect(() => {
 
           <p
             className="switch"
-            onClick={() => setAuthMode(authMode === 'login' ? 'register' : 'login')}
+            onClick={() =>
+              setAuthMode(
+                authMode === 'login' ? 'register' : 'login'
+              )
+            }
           >
             {authMode === 'login'
               ? 'New here? Create an account'
@@ -273,7 +347,9 @@ useEffect(() => {
           <small>{me.username} · online</small>
         </div>
 
-        <button className="ghost" onClick={logout}>Log out</button>
+        <button className="ghost" onClick={logout}>
+          Log out
+        </button>
       </header>
 
       <nav>
@@ -283,6 +359,7 @@ useEffect(() => {
             onClick={() => {
               setTab(t);
               setSelected(null);
+              selectedRef.current = null;
             }}
             key={t}
           >
@@ -306,7 +383,7 @@ useEffect(() => {
               <span>✎</span>
             </div>
 
-            <h3>Messages</h3>
+            <h3>MESSAGES</h3>
 
             {users.filter(u => u.id !== me.id).length === 0 && (
               <p className="empty">No contacts yet.</p>
@@ -319,18 +396,20 @@ useEffect(() => {
                 onClick={() => openChat(u)}
               >
                 <span className={`avatar ${u.online ? 'is-online' : ''}`}>
-  {u.profilePhoto ? (
-    <img src={u.profilePhoto} alt={u.username} />
-  ) : (
-    u.username[0]?.toUpperCase()
-  )}
+                  {u.profilePhoto ? (
+                    <img src={u.profilePhoto} alt={u.username} />
+                  ) : (
+                    u.username[0]?.toUpperCase()
+                  )}
 
-  {u.online && <i className="online-dot"></i>}
-</span>
+                  {u.online && <i className="online-dot"></i>}
+                </span>
 
                 <span className="chat-user-info">
                   <b>{u.username}</b>
-                  <small>Tap to open conversation</small>
+                  <small>
+                    {u.online ? 'Active now' : 'Tap to chat'}
+                  </small>
                 </span>
               </button>
             ))}
@@ -343,27 +422,46 @@ useEffect(() => {
                 <div className="conversation-header">
                   <button
                     className="back-button"
-                    onClick={() => setSelected(null)}
+                    onClick={() => {
+                      setSelected(null);
+                      selectedRef.current = null;
+                    }}
                   >
                     ‹
                   </button>
 
-                  <span className={`avatar ${selected.online ? 'is-online' : ''}`}>
-  {selected.profilePhoto ? (
-    <img src={selected.profilePhoto} alt={selected.username} />
-  ) : (
-    selected.username[0]?.toUpperCase()
-  )}
-
-  {selected.online && <i className="online-dot"></i>}
-</span>
+                  <span className="avatar">
+                    {selected.profilePhoto ? (
+                      <img src={selected.profilePhoto} alt={selected.username} />
+                    ) : (
+                      selected.username[0]?.toUpperCase()
+                    )}
+                    {selected.online && <i className="online-dot"></i>}
+                  </span>
 
                   <div className="conversation-user">
-  <b>{selected.username}</b>
-  <small>
-    {selected.online ? 'Active now' : 'Offline'}
-  </small>
-  </div>
+                    <b>{selected.username}</b>
+                    <small>
+                      {selected.online ? '● Active now' : 'Offline'}
+                    </small>
+                  </div>
+
+                  <div className="header-actions">
+                    <button
+                      className="icon-button"
+                      title="Voice call (coming soon)"
+                      disabled
+                    >
+                      ☎
+                    </button>
+                    <button
+                      className="icon-button"
+                      title="Video call (coming soon)"
+                      disabled
+                    >
+                      ▣
+                    </button>
+                  </div>
                 </div>
 
                 <div className="messages">
@@ -377,35 +475,110 @@ useEffect(() => {
                     </div>
                   )}
 
-                  {messages.map((m, index) => (
-                    <div
-                      className={`message-row ${messageIsMine(m) ? 'message-right' : 'message-left'}`}
-                      key={m.id || index}
-                    >
-                      {!messageIsMine(m) && (
-                        <span className="message-avatar">
-                          {selected.username[0]?.toUpperCase()}
-                        </span>
-                      )}
+                  {messages.map((m, index) => {
+                    const mine = messageIsMine(m);
+                    const id = m.id ?? index;
 
-                      <div className={`bubble ${messageIsMine(m) ? 'mine' : 'theirs'}`}>
-                        <div>{m.text}</div>
-                        <small>{messageTime(m)}</small>
+                    return (
+                      <div
+                        className={`message-row ${mine ? 'message-right' : 'message-left'}`}
+                        key={id}
+                      >
+                        {!mine && (
+                          <span className="message-avatar">
+                            {selected.username[0]?.toUpperCase()}
+                          </span>
+                        )}
+
+                        <div className="message-content">
+                          <div className={`bubble ${mine ? 'mine' : 'theirs'}`}>
+                            <div className="bubble-text">{m.text}</div>
+
+                            <div className="bubble-footer">
+                              <small>{messageTime(m)}</small>
+                            </div>
+                          </div>
+
+                          <div className="message-tools">
+                            <button
+                              onClick={() => setReplyTo(m)}
+                              title="Reply"
+                            >
+                              ↩
+                            </button>
+
+                            <button
+                              onClick={() => addReaction(id, '❤️')}
+                              title="React"
+                            >
+                              ❤️
+                            </button>
+
+                            <button
+                              onClick={() => addReaction(id, '😂')}
+                              title="Laugh"
+                            >
+                              😂
+                            </button>
+
+                            <button
+                              onClick={() => copyMessage(m)}
+                              title="Copy message"
+                            >
+                              ⧉
+                            </button>
+                          </div>
+
+                          {reactions[String(id)] && (
+                            <div className="reaction-display">
+                              {reactions[String(id)]}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
+
+                  <div ref={messagesEndRef} />
                 </div>
 
+                {replyTo && (
+                  <div className="reply-preview">
+                    <div>
+                      <b>Replying to message</b>
+                      <small>{replyTo.text}</small>
+                    </div>
+
+                    <button onClick={() => setReplyTo(null)}>
+                      ×
+                    </button>
+                  </div>
+                )}
+
                 <form onSubmit={sendMessage} className="composer">
-                  <span className="composer-icon">☺</span>
+                  <button
+                    type="button"
+                    className="composer-icon"
+                    onClick={() => setText(old => old + ' 😊')}
+                    title="Add emoji"
+                  >
+                    ☺
+                  </button>
 
                   <input
                     value={text}
                     onChange={e => setText(e.target.value)}
                     placeholder="Message..."
+                    autoComplete="off"
                   />
 
-                  <button disabled={!text.trim()}>Send</button>
+                  {text.trim() ? (
+                    <button type="submit" disabled={sending}>
+                      {sending ? '...' : 'Send'}
+                    </button>
+                  ) : (
+                    <span className="composer-hint">✦</span>
+                  )}
                 </form>
               </>
             ) : (
@@ -425,14 +598,12 @@ useEffect(() => {
           <h2>Movie link hub</h2>
 
           <p className="muted">
-            Links shared in Telegram groups or channels where your collector bot
-            can receive messages appear here. YouTube titles and thumbnails are
-            fetched automatically when available. Updates refresh every 10 seconds.
+            Shared movie links collected by your Telegramx bot.
           </p>
 
           <form className="movieform" onSubmit={addMovie}>
             <input
-              placeholder="Movie title (optional for YouTube)"
+              placeholder="Movie title"
               value={movieTitle}
               onChange={e => setMovieTitle(e.target.value)}
             />
@@ -451,19 +622,21 @@ useEffect(() => {
           {movies.map(m => (
             <article className="movie" key={m.id}>
               {m.thumbnail && (
-                <a className="movie-thumb" href={m.url} target="_blank" rel="noreferrer">
+                <a
+                  className="movie-thumb"
+                  href={m.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
                   <img src={m.thumbnail} alt={m.title || 'Video thumbnail'} loading="lazy" />
                 </a>
               )}
 
               <div className="movie-info">
                 <b>{m.title || 'Shared movie link'}</b>
-                <small>
-                  {m.addedBy}
-                  {m.createdAt ? ' · ' + new Date(m.createdAt).toLocaleDateString() : ''}
-                </small>
+                <small>{m.addedBy || 'Telegramx'}</small>
                 <a href={m.url} target="_blank" rel="noreferrer">
-                  Open original video or link ↗
+                  Open original link ↗
                 </a>
               </div>
             </article>
