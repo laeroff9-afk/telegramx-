@@ -167,8 +167,7 @@ async function initDatabase() {
   `);
 
   await pool.query(`
-    
-CREATE TABLE IF NOT EXISTS movies (
+    CREATE TABLE IF NOT EXISTS movies (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
   url TEXT UNIQUE NOT NULL,
