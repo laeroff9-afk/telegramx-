@@ -167,21 +167,26 @@ async function initDatabase() {
   `);
 
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS movies (
-      id TEXT PRIMARY KEY,
-      title TEXT NOT NULL,
-      url TEXT UNIQUE NOT NULL,
-      added_by TEXT DEFAULT 'Telegram',
-      thumbnail TEXT DEFAULT '',
-      created_at TIMESTAMPTZ DEFAULT NOW()
-    )
-  `);
+    
+CREATE TABLE IF NOT EXISTS movies (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  url TEXT UNIQUE NOT NULL,
+  added_by TEXT DEFAULT 'Telegram',
+  thumbnail TEXT DEFAULT '',
+  created_at TIMESTAMPTZ DEFAULT NOW()
+)
+`);
 
-  console.log('Telegramx database initialized successfully');
-}
+await pool.query(`
+  ALTER TABLE movies
+  ALTER COLUMN created_at SET DEFAULT NOW()
+`);
+
+console.log('Telegramx database initialized successfully');
 
 
-// AUTHENTICATION
+  // AUTHENTICATION
 
 function makeToken(user) {
   return jwt.sign(
