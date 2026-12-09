@@ -355,8 +355,8 @@ async function addMovie(title, url, addedBy = 'Telegram') {
 
     const result = await pool.query(
       `INSERT INTO movies
-       (id, title, url, added_by, thumbnail)
-       VALUES ($1, $2, $3, $4, $5)
+       (id, title, url, added_by, thumbnail, created_at)
+       VALUES ($1, $2, $3, $4, $5, NOW())
        ON CONFLICT (url) DO NOTHING
        RETURNING *`,
       [
@@ -369,12 +369,12 @@ async function addMovie(title, url, addedBy = 'Telegram') {
     );
 
     return result.rows[0] || null;
+
   } catch (error) {
     console.error('Add movie error:', error.message);
     return null;
   }
 }
-
 
 // HEALTH
 
