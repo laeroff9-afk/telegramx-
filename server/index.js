@@ -1329,7 +1329,8 @@ async function startServer() {
   try {
     await initDatabase();
 
-    server.listen(PORT, () => {
+    server.listen(PORT, '0.0.0.0', () => {
+      
       console.log(`Telegramx server running on port ${PORT}`);
 
       if (TELEGRAM_BOT_TOKEN) {
