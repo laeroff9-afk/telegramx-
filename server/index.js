@@ -199,24 +199,7 @@ async function initDatabase() {
 
 // FIX MOVIES CREATED_AT COLUMN
 
-await pool.query(`
-  DO $$
-  BEGIN
-    IF EXISTS (
-      SELECT 1
-      FROM information_schema.columns
-      WHERE table_name = 'movies'
-        AND column_name = 'created_at'
-        AND data_type = 'bigint'
-    ) THEN
-      ALTER TABLE movies
-      ALTER COLUMN created_at TYPE TIMESTAMPTZ
-      USING to_timestamp(created_at / 1000.0);
-    END IF;
-  END $$;
-`);
-
-await pool.query(`
+  await pool.query(`
   ALTER TABLE movies
   ALTER COLUMN created_at SET DEFAULT NOW()
 `);
