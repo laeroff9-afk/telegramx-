@@ -1327,7 +1327,11 @@ app.get('*', (req, res, next) => {
 
 async function startServer() {
   try {
+    console.log('Telegramx: Starting database initialization...');
+
     await initDatabase();
+
+    console.log('Telegramx: Database initialization completed.');
 
     server.listen(PORT, '0.0.0.0', () => {
       
