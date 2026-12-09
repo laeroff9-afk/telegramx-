@@ -183,8 +183,9 @@ await pool.query(`
 `);
 
 console.log('Telegramx database initialized successfully');
-
-
+  
+  {
+    
   // AUTHENTICATION
 
 function makeToken(user) {
