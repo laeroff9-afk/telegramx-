@@ -166,17 +166,16 @@ async function initDatabase() {
     ON messages(sender_id, receiver_id, created_at)
   `);
 
-  await pool.query(`
+await pool.query(`
     CREATE TABLE IF NOT EXISTS movies (
-  id TEXT PRIMARY KEY,
-  title TEXT NOT NULL,
-  url TEXT UNIQUE NOT NULL,
-  added_by TEXT DEFAULT 'Telegram',
-  thumbnail TEXT DEFAULT '',
-  created_at TIMESTAMPTZ DEFAULT NOW()
-)
-`);
-
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      url TEXT UNIQUE NOT NULL,
+      added_by TEXT DEFAULT 'Telegram',
+      thumbnail TEXT DEFAULT '',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
 
   // FIX MOVIES CREATED_AT COLUMN
 
@@ -197,20 +196,15 @@ async function initDatabase() {
     END $$;
   `);
 
-// FIX MOVIES CREATED_AT COLUMN
-
   await pool.query(`
-  ALTER TABLE movies
-  ALTER COLUMN created_at SET DEFAULT NOW()
-`);
-
-console.log('Movies timestamp migration completed');
+    ALTER TABLE movies
+    ALTER COLUMN created_at SET DEFAULT NOW()
+  `);
 
   console.log('Movies timestamp migration completed');
 
-
-console.log('Telegramx database initialized successfully');
-  
+  console.log('Telegramx database initialized successfully');
+ 
 }
     
   // AUTHENTICATION
