@@ -14,7 +14,9 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import pg from 'pg';
 import { Server } from 'socket.io';
-import { TelegramClient, StringSession } from 'teleproto';
+import teleproto from 'teleproto';
+
+const { TelegramClient, StringSession } = teleproto;
 
 const { Pool } = pg;
 
