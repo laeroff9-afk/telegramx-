@@ -15,8 +15,10 @@ import jwt from 'jsonwebtoken';
 import pg from 'pg';
 import { Server } from 'socket.io';
 import teleproto from 'teleproto';
+import teleprotoSessions from 'teleproto/sessions';
 
-const { TelegramClient, StringSession } = teleproto;
+const { TelegramClient } = teleproto;
+const { StringSession } = teleprotoSessions;
 
 const { Pool } = pg;
 
