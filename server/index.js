@@ -2,11 +2,19 @@ import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID, createHash } from 'node:crypto';
+import {
+  randomUUID,
+  createHash,
+  randomBytes,
+  createCipheriv,
+  createDecipheriv,
+  scryptSync
+} from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import pg from 'pg';
 import { Server } from 'socket.io';
+import { TelegramClient, StringSession } from 'teleproto';
 
 const { Pool } = pg;
 
