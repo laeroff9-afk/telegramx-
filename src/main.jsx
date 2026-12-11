@@ -364,6 +364,91 @@ const mediaInputRef = useRef(null);
     }
   }
 
+// SEND PHOTO OR VIDEO
+
+async function sendMedia() {
+  if (!mediaFile || !selected || sending) return;
+
+  const file = mediaFile;
+  const isPhoto = file.type.startsWith('image/');
+
+  const allowedTypes = isPhoto
+    ? ['image/jpeg', 'image/png', 'image/webp']
+    : ['video/mp4', 'video/quicktime', 'video/webm'];
+
+  if (!allowedTypes.includes(file.type)) {
+    setError('Choose JPG, PNG, WEBP, MP4, MOV or WEBM.');
+    return;
+  }
+
+  const maxSize = isPhoto
+    ? 8 * 1024 * 1024
+    : 50 * 1024 * 1024;
+
+  if (file.size > maxSize) {
+    setError(
+      isPhoto
+        ? 'Photo must be smaller than 8 MB.'
+        : 'Video must be smaller than 50 MB.'
+    );
+    return;
+  }
+
+  setSending(true);
+  setError('');
+
+  try {
+    const dataUri = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(
+        new Error('Could not read the selected file')
+      );
+
+      reader.readAsDataURL(file);
+    });
+
+    const d = await request(
+      isPhoto ? '/api/photos' : '/api/videos',
+      {
+        method: 'POST',
+        body: JSON.stringify(
+          isPhoto
+            ? {
+                receiverId: selected.id,
+                imageData: dataUri,
+                mode: 'keep'
+              }
+            : {
+                receiverId: selected.id,
+                videoData: dataUri
+              }
+        )
+      }
+    );
+
+    setMessages(old => {
+      if (
+        old.some(m =>
+          String(m.id) === String(d.message.id)
+        )
+      ) {
+        return old;
+      }
+
+      return [...old, d.message];
+    });
+
+    setMediaFile(null);
+
+  } catch (e) {
+    setError(e.message);
+  } finally {
+    setSending(false);
+  }
+}
+
   // EDIT MESSAGE
 
   async function editMessage(message) {
