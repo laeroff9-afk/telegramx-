@@ -29,7 +29,11 @@ function App() {
   const [error, setError] = useState('');
   const [replyTo, setReplyTo] = useState(null);
   const [sending, setSending] = useState(false);
+  
+// PHOTO AND VIDEO UPLOAD
 
+const [mediaFile, setMediaFile] = useState(null);
+const mediaInputRef = useRef(null);
   const messagesEndRef = useRef(null);
   const selectedRef = useRef(null);
 
