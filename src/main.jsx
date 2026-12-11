@@ -1222,7 +1222,18 @@ function stopVoiceRecording() {
   >
     🎥
   </button>
-
+<button
+  type="button"
+  className="composer-icon"
+  onClick={
+    isRecording
+      ? stopVoiceRecording
+      : startVoiceRecording
+  }
+  title={isRecording ? 'Stop recording' : 'Record voice'}
+>
+  {isRecording ? '⏹️' : '🎙️'}
+</button> 
   <input
     value={text}
     onChange={e => setText(e.target.value)}
