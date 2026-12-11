@@ -1063,45 +1063,88 @@ async function sendMedia() {
                   </div>
                 )}
 
-                {/* MESSAGE COMPOSER */}
+                
+{/* MESSAGE COMPOSER */}
 
-                <form
-                  onSubmit={sendMessage}
-                  className="composer"
-                >
+<form
+  onSubmit={e => {
+    if (mediaFile) {
+      e.preventDefault();
+      sendMedia();
+    } else {
+      sendMessage(e);
+    }
+  }}
+  className="composer"
+>
 
-                  <button
-                    type="button"
-                    className="composer-icon"
-                    onClick={() =>
-                      setText(old => old + ' 😊')
-                    }
-                    title="Add emoji"
-                  >
-                    ☺
-                  </button>
+  <input
+    ref={mediaInputRef}
+    type="file"
+    accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm"
+    hidden
+    onChange={e => {
+      setMediaFile(e.target.files?.[0] || null);
+    }}
+  />
 
-                  <input
-                    value={text}
-                    onChange={e => setText(e.target.value)}
-                    placeholder="Message..."
-                    autoComplete="off"
-                  />
+  <button
+    type="button"
+    className="composer-icon"
+    onClick={() => {
+      mediaInputRef.current.accept =
+        'image/jpeg,image/png,image/webp';
+      mediaInputRef.current.click();
+    }}
+    title="Choose photo"
+  >
+    📷
+  </button>
 
-                  {text.trim() ? (
-                    <button
-                      type="submit"
-                      disabled={sending}
-                    >
-                      {sending ? '...' : 'Send'}
-                    </button>
-                  ) : (
-                    <span className="composer-hint">
-                      ✦
-                    </span>
-                  )}
+  <button
+    type="button"
+    className="composer-icon"
+    onClick={() => {
+      mediaInputRef.current.accept =
+        'video/mp4,video/quicktime,video/webm';
+      mediaInputRef.current.click();
+    }}
+    title="Choose video"
+  >
+    🎥
+  </button>
 
-                </form>
+  <input
+    value={text}
+    onChange={e => setText(e.target.value)}
+    placeholder="Message..."
+    autoComplete="off"
+  />
+
+  {mediaFile && (
+    <span className="composer-hint">
+      {mediaFile.name}
+      <button
+        type="button"
+        onClick={() => {
+          setMediaFile(null);
+          mediaInputRef.current.value = '';
+        }}
+      >
+        ✕
+      </button>
+    </span>
+  )}
+
+  {text.trim() || mediaFile ? (
+    <button type="submit" disabled={sending}>
+      {sending ? '...' : 'Send'}
+    </button>
+  ) : (
+    <span className="composer-hint">✦</span>
+  )}
+
+</form>
 
               </>
             ) : (
