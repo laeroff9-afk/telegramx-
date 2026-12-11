@@ -355,6 +355,7 @@ async function uploadPhoto(dataUri) {
   };
 }
 
+
 // CLOUDINARY VIDEO UPLOAD
 
 async function uploadVideo(dataUri) {
@@ -389,22 +390,19 @@ async function uploadVideo(dataUri) {
   const params = { folder, timestamp };
   const signature = cloudinarySignature(params);
 
-  const form = new URLSearchParams();
+  const form = new FormData();
 
-  form.set('file', dataUri);
-  form.set('api_key', CLOUDINARY_API_KEY);
-  form.set('timestamp', String(timestamp));
-  form.set('folder', folder);
-  form.set('signature', signature);
+  form.append('file', dataUri);
+  form.append('api_key', CLOUDINARY_API_KEY);
+  form.append('timestamp', String(timestamp));
+  form.append('folder', folder);
+  form.append('signature', signature);
 
   const response = await fetch(
     `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/video/upload`,
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded'
-      },
-      body: form.toString()
+      body: form
     }
   );
 
@@ -412,7 +410,7 @@ async function uploadVideo(dataUri) {
 
   if (!response.ok || !result.secure_url) {
     console.error('Cloudinary video error:', result);
-    throw new Error('Video upload failed');
+    throw new Error(result.error?.message || 'Video upload failed');
   }
 
   return {
