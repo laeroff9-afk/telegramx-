@@ -52,7 +52,7 @@ const pool = new Pool({
     : false
 });
 
-app.use(express.json({ limit: '12mb' }));
+app.use(express.json({ limit: '70mb' }));
 
 const onlineUsers = new Map();
 
