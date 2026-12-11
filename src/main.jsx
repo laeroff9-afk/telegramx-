@@ -455,6 +455,51 @@ async function sendMedia() {
   }
 }
 
+// START VOICE RECORDING
+async function startVoiceRecording() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: true
+    });
+
+    const recorder = new MediaRecorder(stream);
+
+    mediaRecorderRef.current = recorder;
+    audioChunksRef.current = [];
+
+    recorder.ondataavailable = event => {
+      if (event.data.size > 0) {
+        audioChunksRef.current.push(event.data);
+      }
+    };
+
+    recorder.onstop = () => {
+      const audioBlob = new Blob(
+        audioChunksRef.current,
+        { type: recorder.mimeType || 'audio/webm' }
+      );
+
+      setVoiceBlob(audioBlob);
+      stream.getTracks().forEach(track => track.stop());
+    };
+
+    recorder.start();
+    setIsRecording(true);
+
+  } catch (error) {
+    console.error('Voice recording error:', error);
+    setError('Microphone access failed. Please allow microphone permission.');
+  }
+}
+
+// STOP VOICE RECORDING
+function stopVoiceRecording() {
+  if (mediaRecorderRef.current?.state === 'recording') {
+    mediaRecorderRef.current.stop();
+    setIsRecording(false);
+  }
+}
+
   // EDIT MESSAGE
 
   async function editMessage(message) {
