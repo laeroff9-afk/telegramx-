@@ -37,6 +37,7 @@ const [mediaFile, setMediaFile] = useState(null);
 // VOICE MESSAGE
 const [isRecording, setIsRecording] = useState(false);
 const [voiceBlob, setVoiceBlob] = useState(null);
+const [voicePreviewUrl, setVoicePreviewUrl] = useState('');
 const mediaRecorderRef = useRef(null);
 const audioChunksRef = useRef([]);
 const mediaInputRef = useRef(null);
