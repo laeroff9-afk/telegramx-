@@ -848,6 +848,81 @@ app.post('/api/photos', auth, async (req, res) => {
   }
 });
 
+ // SEND VIDEO MESSAGE
+
+app.post('/api/videos', auth, async (req, res) => {
+  try {
+    const receiverId = String(req.body.receiverId || '');
+    const videoData = req.body.videoData;
+
+    if (!receiverId || !videoData) {
+      return res.status(400).json({
+        error: 'Receiver and video are required'
+      });
+    }
+
+    if (receiverId === req.user.id) {
+      return res.status(400).json({
+        error: 'You cannot send a video to yourself here'
+      });
+    }
+
+    const receiver = await pool.query(
+      'SELECT id FROM users WHERE id = $1',
+      [receiverId]
+    );
+
+    if (!receiver.rows.length) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const uploaded = await uploadVideo(videoData);
+
+    const result = await pool.query(
+      `INSERT INTO messages
+       (
+         id, sender_id, receiver_id, text,
+         message_type, media_url, media_public_id
+       )
+       VALUES ($1, $2, $3, $4, 'video', $5, $6)
+       RETURNING
+         id,
+         sender_id AS "senderId",
+         receiver_id AS "receiverId",
+         text,
+         created_at AS "createdAt",
+         message_type AS "messageType"`
+      ,
+      [
+        randomUUID(),
+        req.user.id,
+        receiverId,
+        '🎥 Video',
+        uploaded.url,
+        uploaded.publicId
+      ]
+    );
+
+    const message = {
+      ...result.rows[0],
+      mediaUrl: uploaded.url,
+      reactions: []
+    };
+
+    io.to(receiverId).emit('new_message', message);
+    io.to(req.user.id).emit('new_message', message);
+
+    res.status(201).json({ message });
+
+  } catch (error) {
+    console.error('Video upload error:', error);
+
+    res.status(400).json({
+      error: error.message || 'Could not upload video'
+    });
+  }
+});
+
 // VIEW OR REPLAY A PHOTO
 
 app.post('/api/messages/:id/view-photo', auth, async (req, res) => {
