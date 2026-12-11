@@ -227,8 +227,7 @@ await pool.query(`
   console.log('Movies timestamp migration completed');
 
   console.log('Telegramx database initialized successfully');
- 
-}
+
     
   // AUTHENTICATION
 
