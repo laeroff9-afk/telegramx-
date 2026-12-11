@@ -927,9 +927,67 @@ async function sendMedia() {
                             }`}
                           >
 
-                            <div className="bubble-text">
-                              {m.text}
-                            </div>
+                            
+      {deleted ? (
+        <div className="bubble-text">
+         {m.text}
+       </div>
+       ) : (
+       <>
+      {(m.messageType || m.message_type) === 'photo' && (
+      m.mediaUrl || m.media_url ? (
+        <img
+          src={m.mediaUrl || m.media_url}
+          alt="Shared photo"
+          style={{
+            display: 'block',
+            maxWidth: '100%',
+            width: '280px',
+            maxHeight: '350px',
+            objectFit: 'contain',
+            borderRadius: '12px',
+            marginBottom: '8px'
+          }}
+        />
+      ) : (
+        <div className="bubble-text">
+          📷 Photo unavailable
+        </div>
+      )
+    )}
+
+    {(m.messageType || m.message_type) === 'video' && (
+      m.mediaUrl || m.media_url ? (
+        <video
+          src={m.mediaUrl || m.media_url}
+          controls
+          playsInline
+          preload="metadata"
+          style={{
+            display: 'block',
+            maxWidth: '100%',
+            width: '280px',
+            maxHeight: '350px',
+            borderRadius: '12px',
+            marginBottom: '8px'
+          }}
+        />
+      ) : (
+        <div className="bubble-text">
+          🎥 Video unavailable
+        </div>
+      )
+    )}
+
+    {!(m.messageType || m.message_type) ||
+      (m.messageType || m.message_type) === 'text' ? (
+        <div className="bubble-text">
+          {m.text}
+        </div>
+       ) : null}
+    </>
+  )}
+
 
                             <div className="bubble-footer">
                               <small>
