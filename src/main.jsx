@@ -1087,10 +1087,35 @@ function stopVoiceRecording() {
           🎥 Video unavailable
         </div>
       )
+    
+    )}
+
+    {(m.messageType || m.message_type) === 'voice' && (
+      m.mediaUrl || m.media_url ? (
+        <div className="voice-message">
+          <audio
+            src={m.mediaUrl || m.media_url}
+            controls
+            preload="metadata"
+            style={{
+              display: 'block',
+              maxWidth: '100%',
+              width: '250px',
+              marginBottom: '8px'
+            }}
+          />
+          <small>🎙️ Voice message</small>
+        </div>
+      ) : (
+        <div className="bubble-text">
+          🎙️ Voice message unavailable
+        </div>
+      )
     )}
 
     {!(m.messageType || m.message_type) ||
       (m.messageType || m.message_type) === 'text' ? (
+
         <div className="bubble-text">
           {m.text}
         </div>
