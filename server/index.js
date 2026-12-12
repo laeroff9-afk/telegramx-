@@ -738,7 +738,7 @@ app.get('/api/messages/:other', auth, async (req, res) => {
          m.id,
          m.sender_id AS "senderId",
          m.receiver_id AS "receiverId",
-
+         m.text AS "originalText",
          CASE
            WHEN m.deleted_for_everyone_at IS NOT NULL
              OR mud.message_id IS NOT NULL
