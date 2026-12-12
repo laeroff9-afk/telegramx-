@@ -780,15 +780,13 @@ app.get('/api/messages/:other', auth, async (req, res) => {
          m.view_count AS "viewCount",
 
          CASE
-           WHEN m.deleted_at IS NOT NULL
-             OR m.deleted_for_everyone_at IS NOT NULL
-             OR mud.message_id IS NOT NULL
-           THEN NULL
-           WHEN m.message_type = 'photo'
-             AND m.photo_mode <> 'keep'
-           THEN NULL
-           ELSE m.media_url
-         END AS "mediaUrl",
+  WHEN m.deleted_at IS NOT NULL
+  THEN NULL
+  WHEN m.message_type = 'photo'
+    AND m.photo_mode <> 'keep'
+  THEN NULL
+  ELSE m.media_url
+END AS "mediaUrl",
 
          COALESCE(
            (
