@@ -1426,6 +1426,93 @@ app.delete('/api/messages/:id', auth, async (req, res) => {
   }
 });
 
+// UNDO MESSAGE DELETION
+
+app.post('/api/messages/:id/undo-delete', auth, async (req, res) => {
+  try {
+    const { scope } = req.body;
+
+    if (!['me', 'everyone'].includes(scope)) {
+      return res.status(400).json({
+        error: 'Invalid deletion scope'
+      });
+    }
+
+    // UNDO DELETE FOR ME
+    if (scope === 'me') {
+      const result = await pool.query(
+        `DELETE FROM message_user_deletions
+         WHERE message_id = $1
+           AND user_id = $2
+           AND undo_until > NOW()
+         RETURNING message_id`,
+        [req.params.id, req.user.id]
+      );
+
+      if (!result.rows.length) {
+        return res.status(400).json({
+          error: 'Undo time has expired'
+        });
+      }
+
+      io.to(String(req.user.id)).emit('message_restored', {
+        messageId: req.params.id,
+        scope: 'me'
+      });
+
+      return res.json({
+        success: true,
+        scope: 'me'
+      });
+    }
+
+    // UNDO DELETE FOR EVERYONE
+    const result = await pool.query(
+      `UPDATE messages
+       SET
+         deleted_for_everyone_at = NULL,
+         delete_undo_until = NULL
+       WHERE id = $1
+         AND sender_id = $2
+         AND deleted_for_everyone_at IS NOT NULL
+         AND delete_undo_until > NOW()
+       RETURNING id, sender_id, receiver_id`,
+      [req.params.id, req.user.id]
+    );
+
+    if (!result.rows.length) {
+      return res.status(400).json({
+        error: 'Undo time has expired or you cannot restore this message'
+      });
+    }
+
+    const message = result.rows[0];
+
+    const payload = {
+      messageId: message.id,
+      scope: 'everyone'
+    };
+
+    io.to(String(message.sender_id))
+      .emit('message_restored', payload);
+
+    io.to(String(message.receiver_id))
+      .emit('message_restored', payload);
+
+    return res.json({
+      success: true,
+      scope: 'everyone'
+    });
+
+  } catch (error) {
+    console.error('Undo deletion error:', error);
+
+    res.status(500).json({
+      error: 'Could not restore message'
+    });
+  }
+});
+
 
 // REACTIONS
 
