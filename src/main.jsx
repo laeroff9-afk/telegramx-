@@ -469,6 +469,51 @@ async function sendMedia() {
   }
 }
 
+// SEND VOICE MESSAGE
+
+async function sendVoiceMessage() {
+  if (!voiceBlob || !selected || sending) return;
+
+  setSending(true);
+  setError('');
+
+  try {
+    const voiceData = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(
+        new Error('Could not read voice recording')
+      );
+
+      reader.readAsDataURL(voiceBlob);
+    });
+
+    const d = await request('/api/voice', {
+      method: 'POST',
+      body: JSON.stringify({
+        receiverId: selected.id,
+        voiceData
+      })
+    });
+
+    setMessages(old => {
+      if (old.some(m => String(m.id) === String(d.message.id))) {
+        return old;
+      }
+
+      return [...old, d.message];
+    });
+
+    setVoiceBlob(null);
+
+  } catch (e) {
+    setError(e.message);
+  } finally {
+    setSending(false);
+  }
+}
+
 // START VOICE RECORDING
 async function startVoiceRecording() {
   try {
