@@ -738,21 +738,58 @@ app.get('/api/messages/:other', auth, async (req, res) => {
          m.id,
          m.sender_id AS "senderId",
          m.receiver_id AS "receiverId",
-         m.text,
+
+         CASE
+           WHEN m.deleted_for_everyone_at IS NOT NULL
+             OR mud.message_id IS NOT NULL
+           THEN 'This message was deleted'
+           ELSE m.text
+         END AS text,
+
          m.created_at AS "createdAt",
          m.edited_at AS "editedAt",
-         m.deleted_at AS "deletedAt",
+
+         CASE
+           WHEN m.deleted_for_everyone_at IS NOT NULL
+             THEN m.deleted_for_everyone_at
+           WHEN mud.message_id IS NOT NULL
+             THEN mud.deleted_at
+           ELSE m.deleted_at
+         END AS "deletedAt",
+
+         CASE
+           WHEN m.deleted_for_everyone_at IS NOT NULL
+             THEN m.delete_undo_until
+           WHEN mud.message_id IS NOT NULL
+             THEN mud.undo_until
+           ELSE NULL
+         END AS "undoUntil",
+
+         CASE
+           WHEN m.deleted_for_everyone_at IS NOT NULL
+             THEN 'everyone'
+           WHEN mud.message_id IS NOT NULL
+             THEN 'me'
+           ELSE NULL
+         END AS "deletionScope",
+
          m.read_at AS "readAt",
          m.message_type AS "messageType",
          m.photo_mode AS "photoMode",
          m.viewed_at AS "viewedAt",
          m.view_count AS "viewCount",
+
          CASE
+           WHEN m.deleted_at IS NOT NULL
+             OR m.deleted_for_everyone_at IS NOT NULL
+             OR mud.message_id IS NOT NULL
+           THEN NULL
            WHEN m.message_type = 'photo'
              AND m.photo_mode <> 'keep'
            THEN NULL
            ELSE m.media_url
          END AS "mediaUrl",
+
          COALESCE(
            (
              SELECT json_agg(
@@ -766,20 +803,40 @@ app.get('/api/messages/:other', auth, async (req, res) => {
            ),
            '[]'::json
          ) AS reactions
+
        FROM messages m
+
+       LEFT JOIN message_user_deletions mud
+         ON mud.message_id = m.id
+         AND mud.user_id = $1
+
        WHERE
-         (m.sender_id = $1 AND m.receiver_id = $2)
-         OR
-         (m.sender_id = $2 AND m.receiver_id = $1)
+         (
+           (m.sender_id = $1 AND m.receiver_id = $2)
+           OR
+           (m.sender_id = $2 AND m.receiver_id = $1)
+         )
+         AND (
+           m.deleted_for_everyone_at IS NULL
+           OR m.delete_undo_until > NOW()
+         )
+         AND (
+           mud.message_id IS NULL
+           OR mud.undo_until > NOW()
+         )
+
        ORDER BY m.created_at ASC
        LIMIT 500`,
       [req.user.id, req.params.other]
     );
 
     res.json({ messages: result.rows });
+
   } catch (error) {
     console.error('Messages error:', error.message);
-    res.status(500).json({ error: 'Could not load messages' });
+    res.status(500).json({
+      error: 'Could not load messages'
+    });
   }
 });
 
