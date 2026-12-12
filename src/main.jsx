@@ -628,17 +628,19 @@ function stopVoiceRecording() {
     }
   }
 
+  
   // DELETE MESSAGE
 
-  async function deleteMessage(message) {
+  async function deleteMessage(message, scope) {
     if (message.deletedAt || message.deleted_at) return;
 
-    if (!window.confirm('Delete this message?')) return;
-
     try {
-      await request(
+      const result = await request(
         '/api/messages/' + encodeURIComponent(message.id),
-        { method: 'DELETE' }
+        {
+          method: 'DELETE',
+          body: JSON.stringify({ scope })
+        }
       );
 
       setMessages(old =>
@@ -648,15 +650,56 @@ function stopVoiceRecording() {
                 ...m,
                 text: 'This message was deleted',
                 deletedAt: new Date().toISOString(),
-                reactions: []
+                undoUntil: result.undoUntil,
+                deletionScope: scope
               }
             : m
         )
       );
+
     } catch (e) {
       setError(e.message);
     }
   }
+
+  // UNDO MESSAGE DELETION
+
+  async function undoDeleteMessage(message) {
+    try {
+      await request(
+        '/api/messages/' +
+          encodeURIComponent(message.id) +
+          '/undo-delete',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            scope: message.deletionScope
+          })
+        }
+      );
+
+      setMessages(old =>
+        old.map(m => {
+          if (String(m.id) !== String(message.id)) {
+            return m;
+          }
+
+          const restored = { ...m };
+
+          delete restored.deletedAt;
+          delete restored.deleted_at;
+          delete restored.undoUntil;
+          delete restored.deletionScope;
+
+          return restored;
+        })
+      );
+
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
 
   // PERSISTENT MESSAGE REACTIONS
 
