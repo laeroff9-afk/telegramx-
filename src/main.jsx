@@ -489,11 +489,16 @@ async function sendVoiceMessage() {
       reader.readAsDataURL(voiceBlob);
     });
 
+        const uploadData = voiceData.replace(
+      ';codecs=opus;base64,',
+      ';base64,'
+    );
+
     const d = await request('/api/voice', {
       method: 'POST',
       body: JSON.stringify({
         receiverId: selected.id,
-        voiceData
+        voiceData: uploadData
       })
     });
 
