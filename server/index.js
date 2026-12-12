@@ -159,7 +159,24 @@ async function initDatabase() {
     ADD COLUMN IF NOT EXISTS viewed_at TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS view_count INTEGER NOT NULL DEFAULT 0
   `);
+  
+  // TEMPORARY MESSAGE DELETION
+  await pool.query(`
+    ALTER TABLE messages
+    ADD COLUMN IF NOT EXISTS deleted_for_everyone_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS delete_undo_until TIMESTAMPTZ
+  `);
 
+  // DELETE FOR ME
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS message_user_deletions (
+      message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      deleted_at TIMESTAMPTZ DEFAULT NOW(),
+      undo_until TIMESTAMPTZ NOT NULL,
+      PRIMARY KEY (message_id, user_id)
+    )
+  `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS message_reactions (
       message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
