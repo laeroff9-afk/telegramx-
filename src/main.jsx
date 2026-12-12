@@ -1111,10 +1111,30 @@ function stopVoiceRecording() {
 
                             
       {deleted ? (
-        <div className="bubble-text">
-         {m.text}
-       </div>
-       ) : (
+  <div className="bubble-text">
+    This message was deleted
+
+    {m.undoUntil &&
+      currentTime < new Date(m.undoUntil).getTime() && (
+        <button
+          onClick={() => undoDeleteMessage(m)}
+          style={{
+            display: 'block',
+            marginTop: '8px',
+            color: '#8b83ff',
+            background: 'transparent',
+            border: 'none',
+            cursor: 'pointer',
+            fontWeight: 'bold'
+          }}
+        >
+          ↶ Undo ({Math.ceil(
+            (new Date(m.undoUntil).getTime() - currentTime) / 1000
+          )}s)
+        </button>
+      )}
+  </div>
+) : (
        <>
       {(m.messageType || m.message_type) === 'photo' && (
       m.mediaUrl || m.media_url ? (
