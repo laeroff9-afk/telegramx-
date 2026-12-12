@@ -1268,6 +1268,19 @@ function stopVoiceRecording() {
         ✕
       </button>
     </span>
+    )}
+
+  {voicePreviewUrl && (
+    <div className="voice-preview">
+      <audio src={voicePreviewUrl} controls />
+
+      <button
+        type="button"
+        onClick={() => setVoiceBlob(null)}
+      >
+        ✕
+      </button>
+    </div>
   )}
 
   {text.trim() || mediaFile ? (
