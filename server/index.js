@@ -431,8 +431,8 @@ async function uploadVoice(dataUri) {
     throw new Error('Voice data is missing');
   }
 
-  const match = dataUri.match(
-    /^data:(audio\/(?:webm|ogg|mp4|mpeg|wav));base64,([A-Za-z0-9+/=]+)$/
+    const match = dataUri.match(
+    /^data:(audio\/(?:webm|ogg|mp4|mpeg|wav)(?:;codecs=[a-z0-9._-]+)?);base64,([A-Za-z0-9+/=]+)$/i
   );
 
   if (!match) {
