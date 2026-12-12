@@ -1893,6 +1893,30 @@ async function startServer() {
 
     console.log('Telegramx: Database initialization completed.');
 
+    // CLEAN UP EXPIRED DELETE-FOR-EVERYONE MESSAGES
+
+    setInterval(async () => {
+      try {
+        const result = await pool.query(
+          `DELETE FROM messages
+           WHERE deleted_for_everyone_at IS NOT NULL
+             AND delete_undo_until <= NOW()`
+        );
+
+        if (result.rowCount > 0) {
+          console.log(
+            `Telegramx: Permanently deleted ${result.rowCount} expired messages`
+          );
+        }
+      } catch (error) {
+        console.error(
+          'Message cleanup error:',
+          error.message
+        );
+      }
+    }, 2000);
+
+
     server.listen(PORT, '0.0.0.0', () => {
       
       console.log(`Telegramx server running on port ${PORT}`);
