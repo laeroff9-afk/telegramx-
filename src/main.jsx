@@ -1315,20 +1315,28 @@ function stopVoiceRecording() {
     </span>
     )}
 
-  {voicePreviewUrl && (
-    <div className="voice-preview">
-      <audio src={voicePreviewUrl} controls />
+{voicePreviewUrl && (
+  <div className="voice-preview">
+    <audio src={voicePreviewUrl} controls />
 
-      <button
-        type="button"
-        onClick={() => setVoiceBlob(null)}
-      >
-        ✕
-      </button>
-    </div>
-  )}
+    <button
+      type="button"
+      onClick={() => setVoiceBlob(null)}
+    >
+      ✕
+    </button>
 
-  {text.trim() || mediaFile ? (
+    <button
+      type="button"
+      onClick={sendVoiceMessage}
+      disabled={sending}
+    >
+      {sending ? 'Sending...' : 'Send Voice'}
+    </button>
+  </div>
+)}
+
+ {text.trim() || mediaFile ? (
     <button type="submit" disabled={sending}>
       {sending ? '...' : 'Send'}
     </button>
