@@ -1215,6 +1215,7 @@ function stopVoiceRecording() {
                             </div>
                           </div>
 
+                          
                           {/* MESSAGE ACTIONS */}
 
                           {!deleted && (
@@ -1228,9 +1229,7 @@ function stopVoiceRecording() {
                               </button>
 
                               <button
-                                onClick={() =>
-                                  addReaction(m, '❤️')
-                                }
+                                onClick={() => addReaction(m, '❤️')}
                                 title="React with heart"
                                 className={
                                   myReaction?.emoji === '❤️'
@@ -1242,9 +1241,7 @@ function stopVoiceRecording() {
                               </button>
 
                               <button
-                                onClick={() =>
-                                  addReaction(m, '😂')
-                                }
+                                onClick={() => addReaction(m, '😂')}
                                 title="React with laugh"
                                 className={
                                   myReaction?.emoji === '😂'
@@ -1265,18 +1262,26 @@ function stopVoiceRecording() {
                               {mine && (
                                 <>
                                   <button
-                                    onClick={() =>
-                                      editMessage(m)
-                                    }
+                                    onClick={() => editMessage(m)}
                                     title="Edit message"
                                   >
                                     ✎
                                   </button>
 
                                   <button
-                                    onClick={() =>
-                                      deleteMessage(m)
-                                    }
+                                    onClick={() => {
+                                      const choice = window.prompt(
+                                        'Type 1 for Delete for me\nType 2 for Delete for everyone'
+                                      );
+
+                                      if (choice === '1') {
+                                        deleteMessage(m, 'me');
+                                      }
+
+                                      if (choice === '2') {
+                                        deleteMessage(m, 'everyone');
+                                      }
+                                    }}
                                     title="Delete message"
                                   >
                                     🗑
@@ -1284,8 +1289,27 @@ function stopVoiceRecording() {
                                 </>
                               )}
 
+                              {!mine && (
+                                <button
+                                  onClick={() => {
+                                    const choice = window.confirm(
+                                      'Delete this message only for you?'
+                                    );
+
+                                    if (choice) {
+                                      deleteMessage(m, 'me');
+                                    }
+                                  }}
+                                  title="Delete for me"
+                                >
+                                  🗑
+                                </button>
+                              )}
+
                             </div>
                           )}
+
+                              
 
                           {/* SAVED REACTIONS */}
 
