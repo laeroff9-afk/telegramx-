@@ -667,7 +667,8 @@ function stopVoiceRecording() {
           String(m.id) === String(message.id)
             ? {
                 ...m,
-                text: 'This message was deleted',
+                originalText: m.originalText ?? m.text,
+text: 'This message was deleted',
                 deletedAt: new Date().toISOString(),
                 undoUntil: result.undoUntil,
                 deletionScope: scope
