@@ -311,7 +311,25 @@ const mediaInputRef = useRef(null);
       block: 'end'
     });
   }, [messages]);
+  
+// DELETE UNDO COUNTDOWN
 
+useEffect(() => {
+  const hasPendingUndo = messages.some(
+    m =>
+      m.undoUntil &&
+      new Date(m.undoUntil).getTime() > currentTime
+  );
+
+  if (!hasPendingUndo) return;
+
+  const timer = setInterval(() => {
+    setCurrentTime(Date.now());
+  }, 250);
+
+  return () => clearInterval(timer);
+}, [messages, currentTime]);
+  
   // LOGIN AND REGISTRATION
 
   async function authenticate(e) {
