@@ -420,6 +420,69 @@ async function uploadVideo(dataUri) {
   };
 }
 
+// CLOUDINARY VOICE UPLOAD
+
+async function uploadVoice(dataUri) {
+  if (!cloudinaryReady()) {
+    throw new Error('Cloudinary is not configured');
+  }
+
+  if (typeof dataUri !== 'string') {
+    throw new Error('Voice data is missing');
+  }
+
+  const match = dataUri.match(
+    /^data:(audio\/(?:webm|ogg|mp4|mpeg|wav));base64,([A-Za-z0-9+/=]+)$/
+  );
+
+  if (!match) {
+    throw new Error('Unsupported voice recording format');
+  }
+
+  const mimeType = match[1];
+  const base64 = match[2];
+
+  const size = Buffer.byteLength(base64, 'base64');
+
+  if (!size || size > 10 * 1024 * 1024) {
+    throw new Error('Voice recording must be smaller than 10 MB');
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const folder = 'telegramx/voice';
+
+  const params = { folder, timestamp };
+  const signature = cloudinarySignature(params);
+
+  const form = new FormData();
+
+  form.append('file', dataUri);
+  form.append('api_key', CLOUDINARY_API_KEY);
+  form.append('timestamp', String(timestamp));
+  form.append('folder', folder);
+  form.append('signature', signature);
+
+  const response = await fetch(
+    `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/video/upload`,
+    {
+      method: 'POST',
+      body: form
+    }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok || !result.secure_url) {
+    console.error('Cloudinary voice error:', result);
+    throw new Error(result.error?.message || 'Voice upload failed');
+  }
+
+  return {
+    url: result.secure_url,
+    publicId: result.public_id,
+    mimeType
+  };
+}
 
 // LINK METADATA
 
