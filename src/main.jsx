@@ -97,7 +97,20 @@ const mediaInputRef = useRef(null);
       loadApp();
     }
   }, [token]);
+  
+  // VOICE MESSAGE PREVIEW
 
+  useEffect(() => {
+    if (!voiceBlob) {
+      setVoicePreviewUrl('');
+      return;
+    }
+
+    const url = URL.createObjectURL(voiceBlob);
+    setVoicePreviewUrl(url);
+
+    return () => URL.revokeObjectURL(url);
+  }, [voiceBlob]);
   // REFRESH MOVIES
 
   useEffect(() => {
