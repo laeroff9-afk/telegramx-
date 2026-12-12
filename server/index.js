@@ -1299,50 +1299,130 @@ app.patch('/api/messages/:id', auth, async (req, res) => {
 });
 
 
-// DELETE MESSAGE
+// DELETE MESSAGE: FOR ME OR FOR EVERYONE
 
 app.delete('/api/messages/:id', auth, async (req, res) => {
   try {
+    const { scope } = req.body;
+
+    if (!['me', 'everyone'].includes(scope)) {
+      return res.status(400).json({
+        error: 'Choose me or everyone'
+      });
+    }
+
+    const found = await pool.query(
+      `SELECT *
+       FROM messages
+       WHERE id = $1
+         AND (sender_id = $2 OR receiver_id = $2)
+       LIMIT 1`,
+      [req.params.id, req.user.id]
+    );
+
+    if (!found.rows.length) {
+      return res.status(404).json({
+        error: 'Message not found'
+      });
+    }
+
+    const message = found.rows[0];
+
+    if (
+      message.deleted_at ||
+      message.deleted_for_everyone_at
+    ) {
+      return res.status(400).json({
+        error: 'Message is already deleted'
+      });
+    }
+
+    const deletedAt = new Date();
+    const undoUntil = new Date(
+      deletedAt.getTime() + 5000
+    );
+
+    // DELETE FOR ME
+    if (scope === 'me') {
+      await pool.query(
+        `INSERT INTO message_user_deletions
+          (message_id, user_id, deleted_at, undo_until)
+         VALUES ($1, $2, NOW(), NOW() + INTERVAL '5 seconds')
+         ON CONFLICT (message_id, user_id)
+         DO UPDATE SET
+           deleted_at = NOW(),
+           undo_until = NOW() + INTERVAL '5 seconds'`,
+        [req.params.id, req.user.id]
+      );
+
+      io.to(String(req.user.id)).emit('message_deleted', {
+        messageId: message.id,
+        scope: 'me',
+        userId: req.user.id,
+        deletedAt,
+        undoUntil
+      });
+
+      return res.json({
+        success: true,
+        scope: 'me',
+        undoUntil
+      });
+    }
+
+    // DELETE FOR EVERYONE
+    if (message.sender_id !== req.user.id) {
+      return res.status(403).json({
+        error: 'Only the sender can delete for everyone'
+      });
+    }
+
     const result = await pool.query(
       `UPDATE messages
        SET
-         text = 'This message was deleted',
-         deleted_at = NOW(),
-         media_url = NULL,
-         media_public_id = NULL
+         deleted_for_everyone_at = NOW(),
+         delete_undo_until = NOW() + INTERVAL '5 seconds'
        WHERE id = $1
          AND sender_id = $2
+         AND deleted_for_everyone_at IS NULL
          AND deleted_at IS NULL
-       RETURNING id, sender_id, receiver_id, deleted_at`,
+       RETURNING id, sender_id, receiver_id`,
       [req.params.id, req.user.id]
     );
 
     if (!result.rows.length) {
-      return res.status(404).json({
-        error: 'Message not found or you cannot delete it'
+      return res.status(400).json({
+        error: 'Could not delete this message'
       });
     }
 
-    const message = result.rows[0];
+    const deletedMessage = result.rows[0];
 
-    await pool.query(
-      'DELETE FROM message_reactions WHERE message_id = $1',
-      [req.params.id]
-    );
+    const payload = {
+      messageId: deletedMessage.id,
+      scope: 'everyone',
+      deletedAt,
+      undoUntil
+    };
 
-    notifyMessageUsers(message, 'message_deleted', {
-      messageId: req.params.id,
-      deletedAt: message.deleted_at
-    });
+    io.to(String(deletedMessage.sender_id))
+      .emit('message_deleted', payload);
 
-    res.json({
+    io.to(String(deletedMessage.receiver_id))
+      .emit('message_deleted', payload);
+
+    return res.json({
       success: true,
-      messageId: req.params.id,
-      deletedAt: message.deleted_at
+      scope: 'everyone',
+      undoUntil
     });
+
   } catch (error) {
-    console.error('Delete message error:', error.message);
-    res.status(500).json({ error: 'Could not delete message' });
+    console.error('Delete message error:', error);
+
+    res.status(500).json({
+      error: 'Could not delete message'
+    });
   }
 });
 
