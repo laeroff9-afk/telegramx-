@@ -14,6 +14,7 @@ function App() {
   const [users, setUsers] = useState([]);
   const [selected, setSelected] = useState(null);
   const [messages, setMessages] = useState([]);
+  const [currentTime, setCurrentTime] = useState(Date.now());
   const [text, setText] = useState('');
   const [tab, setTab] = useState('Chats');
 
