@@ -210,6 +210,7 @@ const mediaInputRef = useRef(null);
       );
     });
 
+    
     // Deleted messages
 
     socket.on('message_deleted', data => {
@@ -220,12 +221,35 @@ const mediaInputRef = useRef(null);
                 ...m,
                 text: 'This message was deleted',
                 deletedAt: data.deletedAt,
-                reactions: []
+                undoUntil: data.undoUntil,
+                deletionScope: data.scope
               }
             : m
         )
       );
     });
+
+    // Restored messages
+
+    socket.on('message_restored', data => {
+      setMessages(old =>
+        old.map(m => {
+          if (String(m.id) !== String(data.messageId)) {
+            return m;
+          }
+
+          const restored = { ...m };
+
+          delete restored.deletedAt;
+          delete restored.deleted_at;
+          delete restored.undoUntil;
+          delete restored.deletionScope;
+
+          return restored;
+        })
+      );
+    });
+
 
     // Updated reactions
 
