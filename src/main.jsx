@@ -325,8 +325,17 @@ useEffect(() => {
   if (!hasPendingUndo) return;
 
   const timer = setInterval(() => {
-    setCurrentTime(Date.now());
-  }, 250);
+  const now = Date.now();
+
+  setCurrentTime(now);
+
+  setMessages(old =>
+    old.filter(m =>
+      !m.undoUntil ||
+      new Date(m.undoUntil).getTime() > now
+    )
+  );
+}, 250);
 
   return () => clearInterval(timer);
 }, [messages, currentTime]);
