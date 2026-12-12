@@ -986,6 +986,82 @@ app.post('/api/videos', auth, async (req, res) => {
   }
 });
 
+// SEND VOICE MESSAGE
+
+app.post('/api/voice', auth, async (req, res) => {
+  try {
+    const receiverId = String(req.body.receiverId || '');
+    const voiceData = req.body.voiceData;
+
+    if (!receiverId || !voiceData) {
+      return res.status(400).json({
+        error: 'Receiver and voice recording are required'
+      });
+    }
+
+    if (receiverId === req.user.id) {
+      return res.status(400).json({
+        error: 'You cannot send a voice message to yourself here'
+      });
+    }
+
+    const receiver = await pool.query(
+      'SELECT id FROM users WHERE id = $1',
+      [receiverId]
+    );
+
+    if (!receiver.rows.length) {
+      return res.status(404).json({
+        error: 'User not found'
+      });
+    }
+
+    const uploaded = await uploadVoice(voiceData);
+
+    const result = await pool.query(
+      `INSERT INTO messages
+       (
+         id, sender_id, receiver_id, text,
+         message_type, media_url, media_public_id
+       )
+       VALUES ($1, $2, $3, $4, 'voice', $5, $6)
+       RETURNING
+         id,
+         sender_id AS "senderId",
+         receiver_id AS "receiverId",
+         text,
+         created_at AS "createdAt",
+         message_type AS "messageType"`,
+      [
+        randomUUID(),
+        req.user.id,
+        receiverId,
+        '🎙️ Voice message',
+        uploaded.url,
+        uploaded.publicId
+      ]
+    );
+
+    const message = {
+      ...result.rows[0],
+      mediaUrl: uploaded.url,
+      reactions: []
+    };
+
+    io.to(receiverId).emit('new_message', message);
+    io.to(req.user.id).emit('new_message', message);
+
+    res.status(201).json({ message });
+
+  } catch (error) {
+    console.error('Voice upload error:', error);
+
+    res.status(400).json({
+      error: error.message || 'Could not upload voice message'
+    });
+  }
+});
+
 // VIEW OR REPLAY A PHOTO
 
 app.post('/api/messages/:id/view-photo', auth, async (req, res) => {
