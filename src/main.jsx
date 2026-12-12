@@ -240,7 +240,8 @@ const mediaInputRef = useRef(null);
           }
 
           const restored = { ...m };
-
+restored.text = restored.originalText ?? restored.text;
+delete restored.originalText;
           delete restored.deletedAt;
           delete restored.deleted_at;
           delete restored.undoUntil;
