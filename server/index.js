@@ -1806,14 +1806,22 @@ async function telegramPoll() {
       }
 
     } catch (error) {
-      console.error('Telegram polling connection error:', {
-        message: error.message,
-        cause: error.cause?.message,
-        code: error.cause?.code
-      });
+  console.error('Telegram polling connection error:', {
+    message: error.message,
+    cause: error.cause?.message,
+    code: error.cause?.code
+  });
 
-      await telegramSleep(retryDelay);
-      retryDelay = Math.min(retryDelay * 2, 30000);
+  console.log(
+    `Telegram reconnecting in ${retryDelay / 1000} seconds...`
+  );
+
+  await telegramSleep(retryDelay);
+
+  retryDelay = Math.min(
+    retryDelay * 2,
+    30000
+  );
     }
   }
 }
