@@ -213,44 +213,23 @@ const mediaInputRef = useRef(null);
 
     
     // Deleted messages
-
-    socket.on('message_deleted', data => {
-      setMessages(old =>
-        old.map(m =>
-          String(m.id) === String(data.messageId)
-            ? {
-                ...m,
-                text: 'This message was deleted',
-                deletedAt: data.deletedAt,
-                undoUntil: data.undoUntil,
-                deletionScope: data.scope
-              }
-            : m
-        )
-      );
-    });
-
-    // Restored messages
-
-    socket.on('message_restored', data => {
-      setMessages(old =>
-        old.map(m => {
-          if (String(m.id) !== String(data.messageId)) {
-            return m;
+    
+socket.on('message_deleted', data => {
+  setMessages(old =>
+    old.map(m =>
+      String(m.id) === String(data.messageId)
+        ? {
+            ...m,
+            originalText: m.originalText ?? m.text,
+            text: 'This message was deleted',
+            deletedAt: data.deletedAt,
+            undoUntil: data.undoUntil,
+            deletionScope: data.scope
           }
-
-          const restored = { ...m };
-restored.text = restored.originalText ?? restored.text;
-delete restored.originalText;
-          delete restored.deletedAt;
-          delete restored.deleted_at;
-          delete restored.undoUntil;
-          delete restored.deletionScope;
-
-          return restored;
-        })
-      );
-    });
+        : m
+    )
+  );
+});
 
 
     // Updated reactions
