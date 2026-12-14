@@ -1628,7 +1628,7 @@ async function undoDeleteMessage(message) {
 
       {/* MOVIES HUB */}
 
-      {tab === 'Movies' && (
+      {tab === 'Movies Hub' && (
         <section className="panel page">
 
           <h2>Movie link hub</h2>
