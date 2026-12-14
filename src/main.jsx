@@ -671,44 +671,47 @@ function stopVoiceRecording() {
     }
   }
 
-  // UNDO MESSAGE DELETION
-
-
-  async function undoDeleteMessage(message) {
-    try {
-      await request(
-        '/api/messages/' +
-          encodeURIComponent(message.id) +
-          '/undo-delete',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            scope: message.deletionScope
-          })
-        }
-      );
-
-      setMessages(old =>
-        old.map(m => {
-          if (String(m.id) !== String(message.id)) {
-            return m;
-          }
-
-          const restored = { ...m };
-
-          delete restored.deletedAt;
-          delete restored.deleted_at;
-          delete restored.undoUntil;
-          delete restored.deletionScope;
-
-          return restored;
+  
+async function undoDeleteMessage(message) {
+  try {
+    await request(
+      '/api/messages/' +
+        encodeURIComponent(message.id) +
+        '/undo-delete',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          scope: message.deletionScope
         })
-      );
+      }
+    );
 
-    } catch (e) {
-      setError(e.message);
-    }
+    setMessages(old =>
+      old.map(m => {
+        if (String(m.id) !== String(message.id)) {
+          return m;
+        }
+
+        const restored = { ...m };
+
+        restored.text =
+          restored.originalText ?? restored.text;
+
+        delete restored.originalText;
+        delete restored.deletedAt;
+        delete restored.deleted_at;
+        delete restored.undoUntil;
+        delete restored.deletionScope;
+
+        return restored;
+      })
+    );
+
+  } catch (e) {
+    setError(e.message);
   }
+}
+
 
 
   // PERSISTENT MESSAGE REACTIONS
