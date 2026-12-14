@@ -232,6 +232,28 @@ socket.on('message_deleted', data => {
   );
 });
 
+socket.on('message_restored', data => {
+  setMessages(old =>
+    old.map(m => {
+      if (String(m.id) !== String(data.messageId)) {
+        return m;
+      }
+
+      const restored = { ...m };
+
+      restored.text =
+        restored.originalText ?? restored.text;
+
+      delete restored.originalText;
+      delete restored.deletedAt;
+      delete restored.deleted_at;
+      delete restored.undoUntil;
+      delete restored.deletionScope;
+
+      return restored;
+    })
+  );
+});
 
 
     // Updated reactions
