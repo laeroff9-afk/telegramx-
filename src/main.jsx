@@ -1152,7 +1152,11 @@ async function undoDeleteMessage(message) {
     This message was deleted
 
     {m.undoUntil &&
-      currentTime < new Date(m.undoUntil).getTime() && (
+  currentTime < new Date(m.undoUntil).getTime() &&
+  (
+    m.deletionScope === 'me' ||
+    (m.deletionScope === 'everyone' && mine)
+  ) && (
         <button
           onClick={() => undoDeleteMessage(m)}
           style={{
