@@ -1180,3 +1180,128 @@ nav button.active {
     height: 43px;
   }
 }
+
+/* =====================================
+   TELEGRAMX STREAMING HOMEPAGE
+===================================== */
+
+.home-page {
+  width: 100%;
+  padding: 20px 0;
+  box-sizing: border-box;
+}
+
+.home-welcome {
+  margin-bottom: 25px;
+}
+
+.home-welcome h1 {
+  color: #f5f5f7;
+  font-size: clamp(25px, 5vw, 38px);
+  margin: 0 0 8px;
+  font-weight: 800;
+}
+
+.home-welcome p {
+  color: #aaa6b8;
+  font-size: 15px;
+  margin: 0;
+}
+
+.home-feature-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.home-feature {
+  position: relative;
+  min-height: 340px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 22px;
+  padding: 25px;
+  text-align: left;
+  color: white;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-end;
+  transition: transform 0.25s ease, border-color 0.25s ease;
+}
+
+.home-feature:hover {
+  transform: translateY(-5px);
+  border-color: #927aff;
+}
+
+.anime-feature {
+  background:
+    linear-gradient(0deg, #090817 5%, rgba(9,8,23,0.15) 100%),
+    radial-gradient(ellipse at 75% 20%, #8954d9, transparent 60%),
+    linear-gradient(135deg, #29204d, #11101d);
+}
+
+.movies-feature {
+  background:
+    linear-gradient(0deg, #090817 5%, rgba(9,8,23,0.15) 100%),
+    radial-gradient(ellipse at 75% 20%, #d45b43, transparent 60%),
+    linear-gradient(135deg, #49242e, #11101d);
+}
+
+.home-feature-content {
+  position: relative;
+  z-index: 1;
+}
+
+.home-feature-label {
+  display: inline-block;
+  color: #c9baff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  margin-bottom: 12px;
+}
+
+.home-feature h2 {
+  font-size: clamp(30px, 5vw, 48px);
+  font-weight: 900;
+  letter-spacing: 2px;
+  margin: 0 0 9px;
+}
+
+.home-feature p {
+  color: #dedbe9;
+  font-size: 14px;
+  margin: 0 0 22px;
+}
+
+.home-feature-arrow {
+  display: inline-block;
+  background: #7655e8;
+  color: white;
+  padding: 11px 19px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+@media (max-width: 680px) {
+  .home-page {
+    padding: 13px 0;
+  }
+
+  .home-feature-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .home-feature {
+    min-height: 230px;
+    padding: 21px;
+    border-radius: 18px;
+  }
+
+  .home-feature h2 {
+    font-size: 36px;
+  }
+}
