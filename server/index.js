@@ -207,7 +207,7 @@ await pool.query(`
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
-    await pool.query(`
+      await pool.query(`
     CREATE TABLE IF NOT EXISTS telegram_connections (
       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       encrypted_session TEXT NOT NULL,
@@ -245,36 +245,8 @@ await pool.query(`
   console.log('Telegramx database initialized successfully');
 }
 
-  // FIX MOVIES CREATED_AT COLUMN
-
-  await pool.query(`
-    DO $$
-    BEGIN
-      IF EXISTS (
-        SELECT 1
-        FROM information_schema.columns
-        WHERE table_name = 'movies'
-          AND column_name = 'created_at'
-          AND data_type = 'bigint'
-      ) THEN
-        ALTER TABLE movies
-        ALTER COLUMN created_at TYPE TIMESTAMPTZ
-        USING to_timestamp(created_at / 1000.0);
-      END IF;
-    END $$;
-  `);
-
-  await pool.query(`
-    ALTER TABLE movies
-    ALTER COLUMN created_at SET DEFAULT NOW()
-  `);
-
-  console.log('Movies timestamp migration completed');
-
-  console.log('Telegramx database initialized successfully');
-
-    
-  // AUTHENTICATION
+  
+// AUTHENTICATION
 
 function makeToken(user) {
   return jwt.sign(
