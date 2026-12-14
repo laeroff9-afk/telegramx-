@@ -18,7 +18,7 @@ function App() {
   const [deleteScope, setDeleteScope] = useState('me');
   const [currentTime, setCurrentTime] = useState(Date.now());
   const [text, setText] = useState('');
-  const [tab, setTab] = useState('Chats');
+  const [tab, setTab] = useState('Home');
 
   const [movies, setMovies] = useState([]);
   const [movieUrl, setMovieUrl] = useState('');
