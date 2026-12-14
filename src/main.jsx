@@ -1279,98 +1279,86 @@ async function undoDeleteMessage(message) {
                           </div>
 
                           
-                          {/* MESSAGE ACTIONS */}
+                          
+            {/* MESSAGE ACTIONS */}
 
-                          {!deleted && (
-                            <div className="message-tools">
+               {!deleted && (
+                <div className="message-tools">
 
-                              <button
-                                onClick={() => setReplyTo(m)}
-                                title="Reply"
-                              >
-                                ↩
-                              </button>
+              <button
+             onClick={() => setReplyTo(m)}
+            title="Reply"
+           >
+           ↩
+           </button>
 
-                              <button
-                                onClick={() => addReaction(m, '❤️')}
-                                title="React with heart"
-                                className={
-                                  myReaction?.emoji === '❤️'
-                                    ? 'reaction-selected'
-                                    : ''
-                                }
-                              >
-                                ❤️
-                              </button>
+    <button
+      onClick={() => addReaction(m, '❤️')}
+      title="React with heart"
+      className={
+        myReaction?.emoji === '❤️'
+          ? 'reaction-selected'
+          : ''
+      }
+    >
+      ❤️
+    </button>
 
-                              <button
-                                onClick={() => addReaction(m, '😂')}
-                                title="React with laugh"
-                                className={
-                                  myReaction?.emoji === '😂'
-                                    ? 'reaction-selected'
-                                    : ''
-                                }
-                              >
-                                😂
-                              </button>
+    <button
+      onClick={() => addReaction(m, '😂')}
+      title="React with laugh"
+      className={
+        myReaction?.emoji === '😂'
+          ? 'reaction-selected'
+          : ''
+      }
+    >
+      😂
+    </button>
 
-                              <button
-                                onClick={() => copyMessage(m)}
-                                title="Copy message"
-                              >
-                                ⧉
-                              </button>
+    <button
+      onClick={() => copyMessage(m)}
+      title="Copy message"
+    >
+      ⧉
+    </button>
 
-                              {mine && (
-                                <>
-                                  <button
-                                    onClick={() => editMessage(m)}
-                                    title="Edit message"
-                                  >
-                                    ✎
-                                  </button>
+    {mine && (
+      <>
+        <button
+          onClick={() => editMessage(m)}
+          title="Edit message"
+        >
+          ✎
+        </button>
 
-                                  <button
-                                    onClick={() => {
-                                      const choice = window.prompt(
-                                        'Type 1 for Delete for me\nType 2 for Delete for everyone'
-                                      );
+        <button
+          onClick={() => {
+            setDeleteTarget(m);
+            setDeleteScope('me');
+          }}
+          title="Delete message"
+        >
+          🗑
+        </button>
+      </>
+    )}
 
-                                      if (choice === '1') {
-                                        deleteMessage(m, 'me');
-                                      }
+    {!mine && (
+      <button
+        onClick={() => {
+          setDeleteTarget(m);
+          setDeleteScope('me');
+        }}
+        title="Delete for me"
+      >
+        🗑
+      </button>
+    )}
 
-                                      if (choice === '2') {
-                                        deleteMessage(m, 'everyone');
-                                      }
-                                    }}
-                                    title="Delete message"
-                                  >
-                                    🗑
-                                  </button>
-                                </>
-                              )}
+  </div>
+)}
 
-                              {!mine && (
-                                <button
-                                  onClick={() => {
-                                    const choice = window.confirm(
-                                      'Delete this message only for you?'
-                                    );
-
-                                    if (choice) {
-                                      deleteMessage(m, 'me');
-                                    }
-                                  }}
-                                  title="Delete for me"
-                                >
-                                  🗑
-                                </button>
-                              )}
-
-                            </div>
-                          )}
 
                               
 
