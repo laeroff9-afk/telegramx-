@@ -941,21 +941,21 @@ async function undoDeleteMessage(message) {
       </header>
 
       <nav>
-        {['Chats', 'Movies', 'Contacts', 'Settings'].map(t => (
-          <button
-            className={tab === t ? 'active' : ''}
-            onClick={() => {
-              setTab(t);
-              setSelected(null);
-              selectedRef.current = null;
-              setReplyTo(null);
-            }}
-            key={t}
-          >
-            {t}
-          </button>
-        ))}
-      </nav>
+  {['Home', 'Anime', 'Movies', 'Movies Hub', 'Chats', 'Contacts', 'Settings'].map(t => (
+    <button
+      className={tab === t ? 'active' : ''}
+      onClick={() => {
+        setTab(t);
+        setSelected(null);
+        selectedRef.current = null;
+        setReplyTo(null);
+      }}
+      key={t}
+    >
+      {t}
+    </button>
+  ))}
+</nav>
 
       {error && (
         <div
