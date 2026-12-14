@@ -1667,76 +1667,8 @@ async function undoDeleteMessage(message) {
   </section>
 )}
 
-      {/* MOVIES HUB */}
 
-      {tab === 'Movies Hub' && (
-        <section className="panel page">
-
-          <h2>Movie link hub</h2>
-
-          <p className="muted">
-            Shared movie links collected by your Telegramx bot.
-          </p>
-
-          <form
-            className="movieform"
-            onSubmit={addMovie}
-          >
-            <input
-              placeholder="Movie title"
-              value={movieTitle}
-              onChange={e => setMovieTitle(e.target.value)}
-            />
-
-            <input
-              type="url"
-              placeholder="https://example.com"
-              value={movieUrl}
-              onChange={e => setMovieUrl(e.target.value)}
-              required
-            />
-
-            <button type="submit">Add link</button>
-          </form>
-
-          {movies.map(m => (
-            <article className="movie" key={m.id}>
-
-              {m.thumbnail && (
-                <a
-                  className="movie-thumb"
-                  href={m.url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <img
-                    src={m.thumbnail}
-                    alt={m.title || 'Video thumbnail'}
-                    loading="lazy"
-                  />
-                </a>
-              )}
-
-              <div className="movie-info">
-                <b>{m.title || 'Shared movie link'}</b>
-                <small>{m.addedBy || 'Telegramx'}</small>
-
-                <a
-                  href={m.url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Open original link ↗
-                </a>
-              </div>
-
-            </article>
-          ))}
-
-        </section>
-      )}
-
-      {/* CONTACTS */}
+  {/* CONTACTS */}
 
       {tab === 'Contacts' && (
         <section className="panel page">
