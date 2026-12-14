@@ -1625,6 +1625,47 @@ async function undoDeleteMessage(message) {
           </section>
         </section>
       )}
+    
+{/* TELEGRAMX HOME */}
+
+{tab === 'Home' && (
+  <section className="home-page">
+
+    <div className="home-welcome">
+      <h1>Welcome to Telegramx</h1>
+      <p>Your world of Anime and Movies.</p>
+    </div>
+
+    <div className="home-feature-grid">
+
+      <button
+        className="home-feature anime-feature"
+        onClick={() => setTab('Anime')}
+      >
+        <div className="home-feature-content">
+          <span className="home-feature-label">EXPLORE</span>
+          <h2>ANIME</h2>
+          <p>Discover your favourite anime.</p>
+          <span className="home-feature-arrow">Explore →</span>
+        </div>
+      </button>
+
+      <button
+        className="home-feature movies-feature"
+        onClick={() => setTab('Movies')}
+      >
+        <div className="home-feature-content">
+          <span className="home-feature-label">DISCOVER</span>
+          <h2>MOVIES</h2>
+          <p>Explore movies from around the world.</p>
+          <span className="home-feature-arrow">Explore →</span>
+        </div>
+      </button>
+
+    </div>
+
+  </section>
+)}
 
       {/* MOVIES HUB */}
 
