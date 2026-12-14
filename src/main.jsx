@@ -214,6 +214,7 @@ const mediaInputRef = useRef(null);
     
     // Deleted messages
     
+
 socket.on('message_deleted', data => {
   setMessages(old =>
     old.map(m =>
@@ -230,6 +231,7 @@ socket.on('message_deleted', data => {
     )
   );
 });
+
 
 
     // Updated reactions
