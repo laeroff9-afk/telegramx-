@@ -941,7 +941,7 @@ async function undoDeleteMessage(message) {
       </header>
 
       <nav>
-  {['Home', 'Anime', 'Movies', 'Movies Hub', 'Chats', 'Contacts', 'Settings'].map(t => (
+  {['Home', 'Chats', 'Contacts', 'Settings'].map(t => (
     <button
       className={tab === t ? 'active' : ''}
       onClick={() => {
