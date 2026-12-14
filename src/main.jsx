@@ -1668,6 +1668,59 @@ async function undoDeleteMessage(message) {
 )}
 
 
+{/* ANIME PAGE */}
+
+{tab === 'Anime' && (
+  <section className="panel page anime-page">
+
+    <div className="catalogue-heading">
+      <div>
+        <span className="catalogue-label">
+          TELEGRAMX ANIME
+        </span>
+        <h2>Anime World</h2>
+        <p className="muted">
+          Discover your favourite anime.
+        </p>
+      </div>
+    </div>
+
+    <div className="catalogue-search">
+      <input
+        type="search"
+        placeholder="Search anime..."
+      />
+    </div>
+
+    <div className="catalogue-section">
+      <h3>Featured Anime</h3>
+
+      <div className="catalogue-empty">
+        <span>✦</span>
+        <h3>Your Anime Collection</h3>
+        <p>
+          Your authorized anime collection will appear here.
+        </p>
+      </div>
+    </div>
+
+    <div className="catalogue-section">
+      <h3>Popular Anime</h3>
+      <p className="muted">
+        Popular anime will appear here.
+      </p>
+    </div>
+
+    <div className="catalogue-section">
+      <h3>Latest Releases</h3>
+      <p className="muted">
+        Latest anime will appear here.
+      </p>
+    </div>
+
+  </section>
+)}
+
   {/* CONTACTS */}
 
       {tab === 'Contacts' && (
