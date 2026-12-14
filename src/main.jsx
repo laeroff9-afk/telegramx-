@@ -1471,6 +1471,7 @@ async function undoDeleteMessage(message) {
                 )}
 
                 
+
 {/* MESSAGE COMPOSER */}
 
 <form
@@ -1484,7 +1485,6 @@ async function undoDeleteMessage(message) {
   }}
   className="composer"
 >
-
   <input
     ref={mediaInputRef}
     type="file"
@@ -1495,52 +1495,16 @@ async function undoDeleteMessage(message) {
     }}
   />
 
-  <button
-    type="button"
-    className="composer-icon"
-    onClick={() => {
-      mediaInputRef.current.accept =
-        'image/jpeg,image/png,image/webp';
-      mediaInputRef.current.click();
-    }}
-    title="Choose photo"
-  >
-    📷
-  </button>
-
-  <button
-    type="button"
-    className="composer-icon"
-    onClick={() => {
-      mediaInputRef.current.accept =
-        'video/mp4,video/quicktime,video/webm';
-      mediaInputRef.current.click();
-    }}
-    title="Choose video"
-  >
-    🎥
-  </button>
-<button
-  type="button"
-  className="composer-icon"
-  onClick={
-    isRecording
-      ? stopVoiceRecording
-      : startVoiceRecording
-  }
-  title={isRecording ? 'Stop recording' : 'Record voice'}
->
-  {isRecording ? '⏹️' : '🎙️'}
-</button> 
   <input
+    className="composer-input"
     value={text}
     onChange={e => setText(e.target.value)}
-    placeholder="Message..."
+    placeholder="Type your message..."
     autoComplete="off"
   />
 
   {mediaFile && (
-    <span className="composer-hint">
+    <div className="composer-hint">
       {mediaFile.name}
       <button
         type="button"
@@ -1551,39 +1515,101 @@ async function undoDeleteMessage(message) {
       >
         ✕
       </button>
-    </span>
-    )}
-
-{voicePreviewUrl && (
-  <div className="voice-preview">
-    <audio src={voicePreviewUrl} controls />
-
-    <button
-      type="button"
-      onClick={() => setVoiceBlob(null)}
-    >
-      ✕
-    </button>
-
-    <button
-      type="button"
-      onClick={sendVoiceMessage}
-      disabled={sending}
-    >
-      {sending ? 'Sending...' : 'Send Voice'}
-    </button>
-  </div>
-)}
-
- {text.trim() || mediaFile ? (
-    <button type="submit" disabled={sending}>
-      {sending ? '...' : 'Send'}
-    </button>
-  ) : (
-    <span className="composer-hint">✦</span>
+    </div>
   )}
 
+  {voicePreviewUrl && (
+    <div className="voice-preview">
+      <audio src={voicePreviewUrl} controls />
+      <button
+        type="button"
+        onClick={() => setVoiceBlob(null)}
+      >
+        ✕
+      </button>
+      <button
+        type="button"
+        onClick={sendVoiceMessage}
+        disabled={sending}
+      >
+        {sending ? 'Sending...' : 'Send Voice'}
+      </button>
+    </div>
+  )}
+
+  <div className="composer-toolbar">
+
+    {/* ATTACH PHOTO OR VIDEO */}
+    <button
+      type="button"
+      className="composer-icon"
+      title="Attach photo or video"
+      onClick={() => {
+        mediaInputRef.current.accept =
+          'image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm';
+        mediaInputRef.current.click();
+      }}
+    >
+      +
+    </button>
+
+    {/* VOICE RECORDING */}
+    <button
+      type="button"
+      className={`composer-icon ${isRecording ? 'recording' : ''}`}
+      onClick={
+        isRecording
+          ? stopVoiceRecording
+          : startVoiceRecording
+      }
+      title={isRecording ? 'Stop recording' : 'Record voice'}
+    >
+      {isRecording ? '■' : '♩'}
+    </button>
+
+    {/* EMOJI */}
+    <button
+      type="button"
+      className="composer-icon"
+      title="Add emoji"
+      onClick={() => setText(old => old + '🙂')}
+    >
+      ☺
+    </button>
+
+    {/* STICKERS - FUTURE FEATURE */}
+    <button
+      type="button"
+      className="composer-icon composer-coming-soon"
+      title="Stickers coming soon"
+      disabled
+    >
+      ▢
+    </button>
+
+    {/* SPARKLES */}
+    <button
+      type="button"
+      className="composer-icon"
+      title="Add sparkle"
+      onClick={() => setText(old => old + ' ✨')}
+    >
+      ✧
+    </button>
+
+    {/* SEND */}
+    <button
+      type="submit"
+      className="composer-send"
+      disabled={sending || (!text.trim() && !mediaFile)}
+      title="Send message"
+    >
+      {sending ? '…' : '➤'}
+    </button>
+
+  </div>
 </form>
+
 
               </>
             ) : (
