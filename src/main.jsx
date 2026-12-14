@@ -657,8 +657,7 @@ function stopVoiceRecording() {
             ? {
                 ...m,
                 originalText: m.originalText ?? m.text,
-originalText: m.originalText ?? m.text,
-text: 'This message was deleted',
+                text: 'This message was deleted',
                 deletedAt: new Date().toISOString(),
                 undoUntil: result.undoUntil,
                 deletionScope: scope
@@ -673,6 +672,7 @@ text: 'This message was deleted',
   }
 
   // UNDO MESSAGE DELETION
+
 
   async function undoDeleteMessage(message) {
     try {
