@@ -1305,3 +1305,45 @@ nav button.active {
     font-size: 36px;
   }
 }
+
+/* =====================================
+   TELEGRAMX ANIME AND MOVIES PAGES
+===================================== */
+
+.anime-page,
+.movies-page {
+  min-height: 65vh;
+  padding: 22px;
+  box-sizing: border-box;
+}
+
+.anime-page .catalogue-heading h2 {
+  color: #c8adff;
+}
+
+.movies-page .catalogue-heading h2 {
+  color: #ffb49d;
+}
+
+.anime-page .catalogue-empty {
+  background: linear-gradient(135deg, #29204d, #14121c);
+}
+
+.movies-page .catalogue-empty {
+  background: linear-gradient(135deg, #49242e, #14121c);
+}
+
+.anime-page .catalogue-search input:focus {
+  border-color: #a991ff;
+}
+
+.movies-page .catalogue-search input:focus {
+  border-color: #ff987d;
+}
+
+@media (max-width: 680px) {
+  .anime-page,
+  .movies-page {
+    padding: 15px;
+  }
+}
