@@ -965,7 +965,74 @@ async function undoDeleteMessage(message) {
           {error} ×
         </div>
       )}
+      
+{/* WHATSAPP STYLE DELETE DIALOG */}
 
+{deleteTarget && (
+  <div
+    className="delete-overlay"
+    onClick={() => setDeleteTarget(null)}
+  >
+    <div
+      className="delete-dialog"
+      onClick={e => e.stopPropagation()}
+    >
+      <h3>Delete message?</h3>
+
+      <p>
+        Are you sure you want to delete this message?
+      </p>
+
+      <label className="delete-option">
+        <input
+          type="radio"
+          name="deleteScope"
+          value="me"
+          checked={deleteScope === 'me'}
+          onChange={() => setDeleteScope('me')}
+        />
+        <span>Delete for me</span>
+      </label>
+
+      {messageIsMine(deleteTarget) && (
+        <label className="delete-option">
+          <input
+            type="radio"
+            name="deleteScope"
+            value="everyone"
+            checked={deleteScope === 'everyone'}
+            onChange={() => setDeleteScope('everyone')}
+          />
+          <span>Delete for everyone</span>
+        </label>
+      )}
+
+      <div className="delete-dialog-actions">
+        <button
+          type="button"
+          className="delete-cancel"
+          onClick={() => setDeleteTarget(null)}
+        >
+          CANCEL
+        </button>
+
+        <button
+          type="button"
+          className="delete-confirm"
+          onClick={async () => {
+            const message = deleteTarget;
+            const scope = deleteScope;
+
+            setDeleteTarget(null);
+            await deleteMessage(message, scope);
+          }}
+        >
+          DELETE
+        </button>
+      </div>
+    </div>
+  </div>
+)}
       {/* CHATS */}
 
       {tab === 'Chats' && (
