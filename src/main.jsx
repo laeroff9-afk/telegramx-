@@ -1721,6 +1721,59 @@ async function undoDeleteMessage(message) {
   </section>
 )}
 
+{/* MOVIES PAGE */}
+
+{tab === 'Movies' && (
+  <section className="panel page movies-page">
+
+    <div className="catalogue-heading">
+      <div>
+        <span className="catalogue-label">
+          TELEGRAMX CINEMA
+        </span>
+        <h2>Movies World</h2>
+        <p className="muted">
+          Explore movies from around the world.
+        </p>
+      </div>
+    </div>
+
+    <div className="catalogue-search">
+      <input
+        type="search"
+        placeholder="Search movies..."
+      />
+    </div>
+
+    <div className="catalogue-section">
+      <h3>Featured Movies</h3>
+
+      <div className="catalogue-empty">
+        <span>✦</span>
+        <h3>Your Movie Collection</h3>
+        <p>
+          Your authorized movie collection will appear here.
+        </p>
+      </div>
+    </div>
+
+    <div className="catalogue-section">
+      <h3>Popular Movies</h3>
+      <p className="muted">
+        Popular movies will appear here.
+      </p>
+    </div>
+
+    <div className="catalogue-section">
+      <h3>Latest Movies</h3>
+      <p className="muted">
+        Latest movies will appear here.
+      </p>
+    </div>
+
+  </section>
+)}
+
   {/* CONTACTS */}
 
       {tab === 'Contacts' && (
