@@ -1734,7 +1734,7 @@ app.post('/api/movies', adminAuth, async (req, res) => {
       });
     }
 
-    const movie = await addMovie(title, url, req.user.username);
+    const movie = await addMovie(title, url, req.user.email);
 
     if (!movie) {
       return res.status(409).json({
