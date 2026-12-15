@@ -1347,3 +1347,151 @@ nav button.active {
     padding: 15px;
   }
 }
+
+/* TELEGRAMX ADMIN LOGIN */
+
+.admin-login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: #10131d;
+  color: #f4f5fb;
+}
+
+.admin-login-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 32px;
+  background: #191f2e;
+  border: 1px solid #30384d;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.admin-login-card h1 {
+  margin: 0;
+  text-align: center;
+  color: #8b83ff;
+  letter-spacing: 2px;
+}
+
+.admin-login-card > p {
+  text-align: center;
+  color: #9ba3b8;
+}
+
+.admin-login-card input {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid #394158;
+  border-radius: 10px;
+  background: #10131d;
+  color: #fff;
+  box-sizing: border-box;
+}
+
+.admin-login-card button {
+  padding: 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #6b63f6;
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.admin-login-card button:disabled {
+  opacity: 0.6;
+}
+
+.admin-error {
+  color: #ff7777;
+  font-size: 14px;
+}
+
+/* ADMIN DASHBOARD */
+
+.admin-dashboard {
+  min-height: 100vh;
+  padding: 24px;
+  background: #10131d;
+  color: #f4f5fb;
+}
+
+.admin-dashboard-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  background: #191f2e;
+  border-radius: 16px;
+}
+
+.admin-dashboard-header h1 {
+  color: #8b83ff;
+  font-size: 22px;
+}
+
+.admin-dashboard-header p {
+  color: #9ba3b8;
+}
+
+.admin-dashboard-header button {
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 9px;
+  background: #6b63f6;
+  color: white;
+  cursor: pointer;
+}
+
+.admin-dashboard-content {
+  margin-top: 30px;
+}
+
+.admin-dashboard-content > p {
+  color: #9ba3b8;
+}
+
+.admin-module-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.admin-module {
+  padding: 22px;
+  background: #191f2e;
+  border: 1px solid #30384d;
+  border-radius: 14px;
+}
+
+.admin-module h3 {
+  color: #a69fff;
+}
+
+.admin-module p {
+  color: #9ba3b8;
+  line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+  .admin-dashboard {
+    padding: 14px;
+  }
+
+  .admin-dashboard-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .admin-module-grid {
+    grid-template-columns: 1fr;
+  }
+}
