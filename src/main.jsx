@@ -13,6 +13,9 @@ const isAdminDashboard = window.location.pathname === '/admin/dashboard';
   const [adminPassword, setAdminPassword] = useState('');
   const [adminError, setAdminError] = useState('');
   const [adminLoading, setAdminLoading] = useState(false);
+  const [adminVerified, setAdminVerified] = useState(false);
+  const [adminUserEmail, setAdminUserEmail] = useState('');
+  const [adminChecking, setAdminChecking] = useState(true);
   const [token, setToken] = useState(
     localStorage.getItem('tx_token') || ''
   );
