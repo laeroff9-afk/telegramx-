@@ -7,6 +7,7 @@ const API = '';
 
 function App() {  
   const isAdminPage = window.location.pathname === '/admin';
+const isAdminDashboard = window.location.pathname === '/admin/dashboard';
 
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
