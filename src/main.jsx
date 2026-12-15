@@ -5,7 +5,13 @@ import './style.css';
 
 const API = '';
 
-function App() {
+function App() {  
+  const isAdminPage = window.location.pathname === '/admin';
+
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminError, setAdminError] = useState('');
+  const [adminLoading, setAdminLoading] = useState(false);
   const [token, setToken] = useState(
     localStorage.getItem('tx_token') || ''
   );
