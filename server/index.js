@@ -756,6 +756,15 @@ app.post('/api/admin/login', async (req, res) => {
   }
 });
 
+// VERIFY ADMIN SESSION
+
+app.get('/api/admin/me', adminAuth, (req, res) => {
+  res.json({
+    authenticated: true,
+    email: req.user.email
+  });
+});
+
 // CURRENT USER
 
 app.get('/api/me', auth, async (req, res) => {
