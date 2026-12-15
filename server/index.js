@@ -273,6 +273,28 @@ function auth(req, res, next) {
   }
 }
 
+function adminAuth(req, res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ')
+    ? header.slice(7)
+    : '';
+
+  try {
+    if (!token) throw new Error('Missing token');
+
+    const decoded = jwt.verify(token, JWT_SECRET);
+
+    if (decoded.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    req.user = decoded;
+    next();
+  } catch {
+    res.status(401).json({ error: 'Admin authentication required' });
+  }
+}
+
 function publicUser(user) {
   return {
     id: user.id,
