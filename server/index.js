@@ -1723,7 +1723,7 @@ app.get('/api/movies', auth, async (req, res) => {
   }
 });
 
-app.post('/api/movies', auth, async (req, res) => {
+app.post('/api/movies', adminAuth, async (req, res) => {
   try {
     const url = String(req.body.url || '').trim();
     const title = String(req.body.title || '').trim();
