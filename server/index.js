@@ -706,6 +706,55 @@ app.post('/api/login', async (req, res) => {
   }
 });
 
+// ADMIN LOGIN
+
+app.post('/api/admin/login', async (req, res) => {
+  try {
+    const email = String(req.body.email || '')
+      .trim()
+      .toLowerCase();
+
+    const password = String(req.body.password || '');
+
+    if (!ADMIN_EMAIL || !ADMIN_PASSWORD_HASH) {
+      return res.status(500).json({
+        error: 'Admin login is not configured'
+      });
+    }
+
+    const emailMatches =
+      email === ADMIN_EMAIL.trim().toLowerCase();
+
+    const passwordMatches =
+      await bcrypt.compare(password, ADMIN_PASSWORD_HASH);
+
+    if (!emailMatches || !passwordMatches) {
+      return res.status(401).json({
+        error: 'Incorrect admin email or password'
+      });
+    }
+
+    const token = jwt.sign(
+      { role: 'admin', email: ADMIN_EMAIL },
+      JWT_SECRET,
+      { expiresIn: '12h' }
+    );
+
+    res.json({
+      token,
+      admin: {
+        email: ADMIN_EMAIL
+      }
+    });
+
+  } catch (error) {
+    console.error('Admin login error:', error.message);
+
+    res.status(500).json({
+      error: 'Admin login failed'
+    });
+  }
+});
 
 // CURRENT USER
 
