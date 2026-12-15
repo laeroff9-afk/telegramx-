@@ -1041,7 +1041,80 @@ async function undoDeleteMessage(message) {
       </main>
     );
   }
+  
+// TELEGRAMX ADMIN DASHBOARD
 
+if (isAdminDashboard) {
+  if (adminChecking) {
+    return (
+      <main className="admin-login-page">
+        <h2>Verifying admin access...</h2>
+      </main>
+    );
+  }
+
+  if (!adminVerified) {
+    return null;
+  }
+
+  return (
+    <main className="admin-dashboard">
+      <header className="admin-dashboard-header">
+        <div>
+          <h1>TELEGRAMX ADMIN</h1>
+          <p>Welcome, {adminUserEmail}</p>
+        </div>
+
+        <button
+          onClick={() => {
+            sessionStorage.removeItem('tx_admin_token');
+            window.location.replace('/admin');
+          }}
+        >
+          Admin Log out
+        </button>
+      </header>
+
+      <section className="admin-dashboard-content">
+        <h2>Admin Control Center</h2>
+        <p>Manage your Telegramx platform.</p>
+
+        <div className="admin-module-grid">
+          <div className="admin-module">
+            <h3>Anime Management</h3>
+            <p>Manage your authorized anime collection.</p>
+          </div>
+
+          <div className="admin-module">
+            <h3>Movies Management</h3>
+            <p>Manage your authorized movie collection.</p>
+          </div>
+
+          <div className="admin-module">
+            <h3>Website Management</h3>
+            <p>Manage website-wide settings.</p>
+          </div>
+
+          <div className="admin-module">
+            <h3>Premium Management</h3>
+            <p>Manage premium plans and benefits.</p>
+          </div>
+
+          <div className="admin-module">
+            <h3>Advertisement Management</h3>
+            <p>Control advertisement settings and placements.</p>
+          </div>
+
+          <div className="admin-module">
+            <h3>AI Assistant Management</h3>
+            <p>Manage AI appearance and voice options.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+          }
+  
   // MAIN APPLICATION
 
   return (
