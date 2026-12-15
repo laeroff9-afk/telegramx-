@@ -38,6 +38,74 @@ function App() {
   const [error, setError] = useState('');
   const [replyTo, setReplyTo] = useState(null);
   const [sending, setSending] = useState(false);
+    
+  async function handleAdminLogin(e) {
+    e.preventDefault();
+    setAdminError('');
+    setAdminLoading(true);
+
+    try {
+      const response = await fetch(`${API}/api/admin/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          email: adminEmail,
+          password: adminPassword
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Admin login failed');
+      }
+
+      sessionStorage.setItem('tx_admin_token', data.token);
+      window.location.href = '/admin/dashboard';
+
+    } catch (err) {
+      setAdminError(err.message);
+    } finally {
+      setAdminLoading(false);
+    }
+  }
+
+  if (isAdminPage) {
+    return (
+      <main className="admin-login-page">
+        <form className="admin-login-card" onSubmit={handleAdminLogin}>
+          <h1>TELEGRAMX</h1>
+          <p>ADMIN CONTROL PANEL</p>
+
+          <input
+            type="email"
+            placeholder="Admin email"
+            value={adminEmail}
+            onChange={e => setAdminEmail(e.target.value)}
+            required
+          />
+
+          <input
+            type="password"
+            placeholder="Admin password"
+            value={adminPassword}
+            onChange={e => setAdminPassword(e.target.value)}
+            required
+          />
+
+          {adminError && (
+            <p className="admin-error">{adminError}</p>
+          )}
+
+          <button type="submit" disabled={adminLoading}>
+            {adminLoading ? 'Checking...' : 'ADMIN LOGIN'}
+          </button>
+        </form>
+      </main>
+    );
+  }
   
 // PHOTO AND VIDEO UPLOAD
 
