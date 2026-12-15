@@ -111,6 +111,46 @@ const isAdminDashboard = window.location.pathname === '/admin/dashboard';
     );
   }
   
+  useEffect(() => {
+  if (!isAdminDashboard) {
+    setAdminChecking(false);
+    return;
+  }
+
+  async function verifyAdmin() {
+    const adminToken = sessionStorage.getItem('tx_admin_token');
+
+    if (!adminToken) {
+      window.location.replace('/admin');
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API}/api/admin/me`, {
+        headers: {
+          Authorization: `Bearer ${adminToken}`
+        }
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.authenticated) {
+        throw new Error('Admin session invalid');
+      }
+
+      setAdminUserEmail(data.email);
+      setAdminVerified(true);
+    } catch {
+      sessionStorage.removeItem('tx_admin_token');
+      window.location.replace('/admin');
+    } finally {
+      setAdminChecking(false);
+    }
+  }
+
+  verifyAdmin();
+}, [isAdminDashboard]);
+  
 // PHOTO AND VIDEO UPLOAD
 
 const [mediaFile, setMediaFile] = useState(null);
